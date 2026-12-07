@@ -19,6 +19,15 @@ public final class PersistedTab {
 	public long lastAccess;
 	/** -1 = unknown. */
 	public int sortIndex = -1;
+	/** Optional (best effort restore): id of the element factory of the editor input's IPersistableElement, "" = none. */
+	public String factoryId = "";
+	/** Optional: state saved by the persistable element (read root / copy), null = none. */
+	public org.eclipse.ui.IMemento factoryState;
+
+	/** True if both the factory id and its saved state are available. */
+	public boolean hasRestoreData() {
+		return factoryId != null && !factoryId.isEmpty() && factoryState != null;
+	}
 
 	/** Name without a leading "*". */
 	public String cleanName() {

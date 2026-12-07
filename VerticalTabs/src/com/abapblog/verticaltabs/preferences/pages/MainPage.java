@@ -38,6 +38,8 @@ public class MainPage extends FieldEditorPreferencePage implements IWorkbenchPre
 
 		addField(new BooleanFieldEditor(PreferenceConstants.SELECT_ACTIVE_TAB_IN_TREE,
 				"&Select active tab in tree and expand its parent", getFieldEditorParent()));
+		addField(new BooleanFieldEditor(PreferenceConstants.SHOW_TAB_QUALIFIERS,
+				"Show &qualifier for tabs with identical names", getFieldEditorParent()));
 
 	}
 
@@ -46,6 +48,7 @@ public class MainPage extends FieldEditorPreferencePage implements IWorkbenchPre
 		super.performApply();
 		TreeContentProvider.getNodesFactory().removeSplittedEditorNodes();
 		TreeContentProvider.getNodesFactory().AddSplittedEditorNodes();
+		refreshLabels();
 	}
 
 //Apply&Close
@@ -54,6 +57,16 @@ public class MainPage extends FieldEditorPreferencePage implements IWorkbenchPre
 		final Boolean ApplyClose = super.performOk();
 		TreeContentProvider.getNodesFactory().removeSplittedEditorNodes();
 		TreeContentProvider.getNodesFactory().AddSplittedEditorNodes();
+		refreshLabels();
 		return ApplyClose;
+	}
+
+	/** The tab qualifier preference changes the name column. */
+	private void refreshLabels() {
+		try {
+			TreeContentProvider.refreshTree();
+		} catch (Exception e) {
+			// view not open
+		}
 	}
 }

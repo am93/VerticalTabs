@@ -1,6 +1,6 @@
 Manifest-Version: 1.0
 Bundle-ManifestVersion: 2
-Bundle-Name: Extensions for ABAP Development Tools
+Bundle-Name: Vertical Tabs branding
 Bundle-SymbolicName: com.abapblog.branding
 Bundle-Version: 0.0.1.qualifier
 Bundle-Vendor: ABAPBlog.com

@@ -1,7 +1,11 @@
 package com.abapblog.verticaltabs.handlers;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import org.eclipse.jface.dialogs.IInputValidator;
 import org.eclipse.jface.dialogs.InputDialog;
@@ -15,6 +19,7 @@ import org.eclipse.swt.widgets.Shell;
 
 import com.abapblog.verticaltabs.model.GroupModel;
 import com.abapblog.verticaltabs.model.GroupRegistry;
+import com.abapblog.verticaltabs.model.ProjectGroupPlan;
 import com.abapblog.verticaltabs.tree.TreeContentProvider;
 import com.abapblog.verticaltabs.tree.nodes.GroupNode;
 import com.abapblog.verticaltabs.tree.nodes.ITreeNode;
@@ -166,6 +171,81 @@ public final class GroupActions {
 		TreeContentProvider.refreshTree();
 		selectLater(group);
 		return group;
+	}
+
+	/**
+	 * "Create groups from projects": for every project with ungrouped tabs one
+	 * user group named like the project (an existing group of that name in the
+	 * project scope is reused) receives these tabs. Tabs without a project and
+	 * tabs that are in a group already are left alone. Asks for confirmation.
+	 */
+	public static void createGroupsFromProjects() {
+		final NodesFactory nodesFactory = TreeContentProvider.getNodesFactory();
+		if (nodesFactory == null)
+			return;
+		final GroupRegistry registry = nodesFactory.getGroupRegistry();
+		List<TabNode> all = nodesFactory.getAllTabNodes();
+		List<ProjectGroupPlan.Candidate> candidates = new ArrayList<ProjectGroupPlan.Candidate>();
+		Map<String, TabNode> tabsById = new HashMap<String, TabNode>();
+		Set<String> projectsWithGroup = new HashSet<String>();
+		for (TabNode t : all) {
+			String id = idOf(t);
+			tabsById.put(id, t);
+			String project = t.getProjectName();
+			candidates.add(new ProjectGroupPlan.Candidate(id, project, nodesFactory.getGroupNodes().get(t) != null));
+			if (project != null && !project.isEmpty() && findGroupByName(registry, project) != null)
+				projectsWithGroup.add(project);
+		}
+		List<ProjectGroupPlan.Step> steps = ProjectGroupPlan.plan(candidates, projectsWithGroup);
+		Shell shell = shell();
+		if (steps.isEmpty()) {
+			MessageDialog.openInformation(shell, "Create Groups from Projects",
+					"There are no ungrouped tabs that belong to a project.");
+			return;
+		}
+		int newGroups = 0;
+		int tabCount = 0;
+		for (ProjectGroupPlan.Step s : steps) {
+			if (s.isCreateGroup())
+				newGroups++;
+			tabCount += s.getTabIds().size();
+		}
+		int existing = steps.size() - newGroups;
+		if (!MessageDialog.openConfirm(shell, "Create Groups from Projects",
+				"Move " + tabCount + " ungrouped tab(s) of " + steps.size() + " project(s) into groups named after"
+						+ " their project?\n\n" + newGroups + " group(s) will be created"
+						+ (existing > 0 ? ", " + existing + " existing group(s) will be reused" : "")
+						+ ".\nTabs without a project and tabs that are in a group already are not touched."))
+			return;
+		int moved = 0;
+		for (ProjectGroupPlan.Step s : steps) {
+			try {
+				GroupModel gm = findGroupByName(registry, s.getProject());
+				GroupNode group = gm == null ? null : nodesFactory.findGroupNode(gm.getId());
+				if (group == null)
+					group = nodesFactory.createUserGroup(s.getProject(), s.getProject());
+				for (String tabId : s.getTabIds()) {
+					TabNode t = tabsById.get(tabId);
+					if (t != null && nodesFactory.moveTabNodeToGroup(t, group))
+						moved++;
+				}
+			} catch (IllegalArgumentException e) {
+				// name clash that the planner could not see: skip this project
+			}
+		}
+		nodesFactory.requestSave();
+		TreeContentProvider.refreshTree();
+		MessageDialog.openInformation(shell, "Create Groups from Projects",
+				moved + " tab(s) moved into project groups.");
+	}
+
+	/** User created group of the project scope that is named like the project, or null. */
+	private static GroupModel findGroupByName(GroupRegistry registry, String project) {
+		for (GroupModel g : registry.getGroups(project)) {
+			if (g.getName().equalsIgnoreCase(project))
+				return g;
+		}
+		return null;
 	}
 
 	/** Selects the node after the already queued tree refresh ran. */

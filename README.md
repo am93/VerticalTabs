@@ -37,7 +37,7 @@ What is working:
 
 ## Pinned tabs and tab status
 
-- A pinned tab stays in the list when its editor is closed (shown as closed); clicking it re-opens the editor (best effort for non-file editors such as ABAP / SAP GUI). Unpinned tabs disappear when their editor closes.
+- A pinned tab stays in the list when its editor is closed (shown as closed); clicking it re-opens the editor (best effort for non-file editors). Unpinned tabs disappear when their editor closes.
 - **Behaviour change:** closed unpinned tabs are no longer remembered across sessions; only open and pinned tabs are restored.
 - The **Status** column (visible by default, rightmost; can be hidden in the preferences) shows:
 
@@ -46,6 +46,23 @@ What is working:
 | amber square with pencil | editor open, unsaved changes | `Open, unsaved changes` |
 | green circle with check | editor open, saved | `Open` |
 | grey pushpin | closed, pinned | `Closed (pinned) - double click to reopen` |
+
+## Create groups from projects
+
+View menu or context menu > *Create Groups from Projects...*: for every project that has ungrouped tabs, a user group named like the project is created (an existing group of that name in the project scope is reused) and those tabs are moved into it. Tabs without a project and tabs that are in a group already are not touched. A dialog shows the counts before anything changes.
+
+## Tabs with identical names
+
+When several tabs show the same name (case-insensitive), a muted qualifier is appended in the name column, e.g. `Flow.xml - pkgA/sub`: the shortest trailing part of the parent folder path that tells the tabs apart, or the project name if there is no path. Switch it off in the preferences (*Show qualifier for tabs with identical names*, default on). Sorting uses the name only and manual rename titles are unchanged. The qualifier is computed over all tabs in the list and refreshed with the tree.
+
+## Editors that are not workspace file editors (best effort)
+
+Not verified against webMethods Designer or any other specific product; this is based on standard Eclipse mechanisms that editors commonly implement. Use *Copy Tab Diagnostics* to report issues.
+
+- **Project resolution:** file editor input -> its project; otherwise the `IProject` adapter; otherwise the project of an `IFile` / `IResource` adapter; otherwise no project (such tabs use the groups without a project). A resource adapter also provides the tab's location (workspace path).
+- **Reopening pinned tabs:** for a closed pinned tab the plugin tries, in this order: the workspace file / file system file; the editor input kept in this session (with the editor state); the input recreated from the persisted `IPersistableElement` data (factory id + saved state, stored in the tab record when the editor input is persistable, so it also works after a restart). If every attempt fails, a hint appears in the status line, the problem is logged and the tab stays closed (pinned).
+- **Pin guidance:** pinning is always allowed. If a tab has no file location, no saved restore data and (while closed) no kept input, the status tooltip adds *May not reopen automatically*. The status icon is unchanged (three states).
+- **Copy Tab Diagnostics** (view menu): copies a plain text report of the selected tabs (all tabs if none is selected) to the clipboard: editor id, editor input class, `IProject` / `IResource` / `IFile` adapter results, resource path, resolved project, tab key, title, tooltip, dirty / status / pinned, whether the input is persistable (factory id), plugin version and Eclipse build id. It contains no file contents and no editor state.
 
 ## Sorting inside a group
 
@@ -65,7 +82,7 @@ Java 17 is the maximum supported (bundle execution environment `JavaSE-17`, clas
 
 ## Known limitations
 
-Nothing here was verified in a live Eclipse workbench: the unit tests cover the model/persistence logic only (no UI tests). The ABAP bundle is not built by default and was not compiled.
+Nothing here was verified in a live Eclipse workbench: the unit tests cover the model/persistence logic only (no UI tests).
 
 <h1>Vertical Tabs plugin update Site</h1>
 <p>Please use this link https://fidley.github.io/VerticalTabs/ to install it manually in Eclipse</p>

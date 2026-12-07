@@ -169,6 +169,12 @@
                style="push"
                tooltip="Create a group for the project of the selected tab">
          </command>
+         <command
+               commandId="com.abapblog.verticaltabs.commands.createGroupsFromProjects"
+               label="Create Groups from Projects..."
+               style="push"
+               tooltip="Group the ungrouped tabs by project">
+         </command>
          <dynamic
                class="com.abapblog.verticaltabs.handlers.MoveToGroupMenu"
                id="com.abapblog.verticaltabs.commands.moveToGroupDynamic">
@@ -405,6 +411,18 @@
                label="New Group..."
                style="push">
          </command>
+         <command
+               commandId="com.abapblog.verticaltabs.commands.createGroupsFromProjects"
+               label="Create Groups from Projects..."
+               style="push"
+               tooltip="Group the ungrouped tabs by project">
+         </command>
+         <command
+               commandId="com.abapblog.verticaltabs.commands.copyTabDiagnostics"
+               label="Copy Tab Diagnostics"
+               style="push"
+               tooltip="Copy a diagnostics report of the selected (or all) tabs to the clipboard">
+         </command>
          <separator
                name="groupSeparator"
                visible="true">
@@ -493,6 +511,20 @@
             description="Create a group for the project of the selected tab"
             id="com.abapblog.verticaltabs.commands.newGroup"
             name="New Group...">
+      </command>
+      <command
+            category="com.abapblog.verticaltabs.commands.category"
+            defaultHandler="com.abapblog.verticaltabs.handlers.CreateGroupsFromProjects"
+            description="Create a group per project for the ungrouped tabs"
+            id="com.abapblog.verticaltabs.commands.createGroupsFromProjects"
+            name="Create Groups from Projects...">
+      </command>
+      <command
+            category="com.abapblog.verticaltabs.commands.category"
+            defaultHandler="com.abapblog.verticaltabs.handlers.CopyTabDiagnostics"
+            description="Copy a diagnostics report of the selected (or all) tabs to the clipboard"
+            id="com.abapblog.verticaltabs.commands.copyTabDiagnostics"
+            name="Copy Tab Diagnostics">
       </command>
       <command
             category="com.abapblog.verticaltabs.commands.category"

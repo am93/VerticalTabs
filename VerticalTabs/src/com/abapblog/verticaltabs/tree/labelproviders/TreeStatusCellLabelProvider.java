@@ -4,6 +4,7 @@ import org.eclipse.jface.viewers.StyledCellLabelProvider;
 import org.eclipse.jface.viewers.ViewerCell;
 
 import com.abapblog.verticaltabs.icons.Icons;
+import com.abapblog.verticaltabs.model.ReopenSupport;
 import com.abapblog.verticaltabs.model.TabStatus;
 import com.abapblog.verticaltabs.tree.nodes.TabNode;
 
@@ -29,11 +30,7 @@ public class TreeStatusCellLabelProvider extends StyledCellLabelProvider {
 	public String getToolTipText(Object element) {
 		if (element instanceof TabNode) {
 			TabNode node = (TabNode) element;
-			TabStatus status = node.getStatus();
-			String tip = status.tooltip();
-			if (node.isPinned() && status != TabStatus.CLOSED_PINNED)
-				tip += " - pinned";
-			return tip;
+			return ReopenSupport.tooltip(node.getStatus(), node.isPinned(), node.canReopen());
 		}
 		return null;
 	}

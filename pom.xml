@@ -4,7 +4,7 @@
 
   <groupId>com.abapblog.verticaltabs</groupId>
   <artifactId>com.abapblog.verticaltabs.parent</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>0.2.0-SNAPSHOT</version>
   <packaging>pom</packaging>
   <name>Vertical Tabs - Parent</name>
   <!-- Build requirements: JDK 17 (or older than 21) and Apache Maven 3.9.x.
@@ -28,35 +28,6 @@
     <module>VerticalTabs Feature</module>
     <module>VerticalTabsRepository</module>
   </modules>
-
-  <repositories>
-    <!-- Read-only use of the committed site, ONLY so the optional <includes> of the ABAP feature in
-         "VerticalTabs Feature/feature.xml" resolves without the SAP ADT bundles. Never written to. -->
-    <repository>
-      <id>published-site</id>
-      <layout>p2</layout>
-      <url>file:${maven.multiModuleProjectDirectory}/VerticalTabs%20Update%20Site</url>
-    </repository>
-  </repositories>
-
-  <profiles>
-    <!-- ABAP additions need SAP ADT bundles (com.sap.adt.*) that are not in any public p2 repository.
-         Enable with -Pabap and the SAP ADT p2 repository below (declared below). -->
-    <profile>
-      <id>abap</id>
-      <modules>
-        <module>VerticalTabsAbap</module>
-        <module>VerticalTabsAbap Feature</module>
-      </modules>
-      <repositories>
-        <repository>
-          <id>sap-adt</id>
-          <layout>p2</layout>
-          <url>https://tools.hana.ondemand.com/latest</url>
-        </repository>
-      </repositories>
-    </profile>
-  </profiles>
 
   <build>
     <pluginManagement>
@@ -91,7 +62,7 @@
             <artifact>
               <groupId>com.abapblog.verticaltabs</groupId>
               <artifactId>com.abapblog.verticaltabs.target</artifactId>
-              <version>0.1.0-SNAPSHOT</version>
+              <version>0.2.0-SNAPSHOT</version>
             </artifact>
           </target>
           <environments>

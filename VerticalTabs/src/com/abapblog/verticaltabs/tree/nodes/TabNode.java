@@ -7,6 +7,8 @@ import org.eclipse.core.resources.IFile;
 import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IResource;
 import org.eclipse.core.resources.ResourcesPlugin;
+import org.eclipse.core.runtime.Adapters;
+import org.eclipse.core.runtime.IAdaptable;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.Path;
 import org.eclipse.core.runtime.Status;
@@ -22,8 +24,10 @@ import org.eclipse.swt.widgets.Display;
 import org.eclipse.ui.IEditorInput;
 import org.eclipse.ui.IEditorPart;
 import org.eclipse.ui.IEditorReference;
+import org.eclipse.ui.IElementFactory;
 import org.eclipse.ui.IFileEditorInput;
 import org.eclipse.ui.IMemento;
+import org.eclipse.ui.IPersistableElement;
 import org.eclipse.ui.ISharedImages;
 import org.eclipse.ui.IURIEditorInput;
 import org.eclipse.ui.IPropertyListener;
@@ -33,17 +37,20 @@ import org.eclipse.ui.IWorkbenchPartConstants;
 import org.eclipse.ui.IWorkbenchPartReference;
 import org.eclipse.ui.PartInitException;
 import org.eclipse.ui.PlatformUI;
-import org.eclipse.ui.ide.FileStoreEditorInput;
+import org.eclipse.ui.XMLMemento;
 import org.eclipse.ui.ide.IDE;
 import org.eclipse.ui.internal.WorkbenchPartReference;
 
 import com.abapblog.verticaltabs.Activator;
 import com.abapblog.verticaltabs.model.PersistedTab;
+import com.abapblog.verticaltabs.model.ReopenSupport;
+import com.abapblog.verticaltabs.model.ScopeResolver;
 import com.abapblog.verticaltabs.model.TabEntry;
 import com.abapblog.verticaltabs.model.TabKey;
 import com.abapblog.verticaltabs.model.TabStatus;
 import com.abapblog.verticaltabs.preferences.PreferenceConstants;
 import com.abapblog.verticaltabs.tree.TreeContentProvider;
+import com.abapblog.verticaltabs.views.VTView;
 
 public class TabNode extends TreeNode implements IPropertyListener, Comparable<TabNode> {
 	public static final int SPLIT_INDEX_NONE = -1;
@@ -73,6 +80,10 @@ public class TabNode extends TreeNode implements IPropertyListener, Comparable<T
 	private IEditorInput closedInput;
 	/** Object description kept for nodes that have no description of their own (unbound / plain nodes). */
 	private String persistedDescription = "";
+	/** Element factory id of the editor input's persistable element (best effort restore), "" = none. */
+	private String factoryId = "";
+	/** State saved by the persistable element, null = none. */
+	private IMemento factoryState;
 
 	public TabNode(IEditorReference editorReference) {
 		super(editorReference.getTitle(), editorReference.getTitleImage(), editorReference.getTitleToolTip());
@@ -113,6 +124,10 @@ public class TabNode extends TreeNode implements IPropertyListener, Comparable<T
 		this.pinned = true;
 		this.lastAccessTime = persisted.lastAccess;
 		this.persistedDescription = persisted.description == null ? "" : persisted.description;
+		if (persisted.hasRestoreData()) {
+			this.factoryId = persisted.factoryId;
+			this.factoryState = persisted.factoryState;
+		}
 		if (persisted.keyInstance != null && persisted.keyInstance.startsWith("split:")) {
 			this.splitTag = persisted.keyInstance.substring("split:".length());
 			this.splitIndex = SPLIT_INDEX_CLONED;
@@ -178,19 +193,9 @@ public class TabNode extends TreeNode implements IPropertyListener, Comparable<T
 		String project = "";
 		String path = "";
 		try {
-			IEditorInput in = er.getEditorInput();
-			if (in instanceof IFileEditorInput) {
-				IFile f = ((IFileEditorInput) in).getFile();
-				project = f.getProject().getName();
-				if (f.getFullPath() != null)
-					path = f.getFullPath().toString();
-			} else {
-				IProject p = in.getAdapter(IProject.class);
-				if (p != null)
-					project = p.getName();
-				if (in instanceof FileStoreEditorInput)
-					path = new File(((FileStoreEditorInput) in).getURI()).getAbsolutePath();
-			}
+			ResolvedInput r = resolve(er.getEditorInput());
+			project = r.projectName;
+			path = r.path;
 		} catch (Exception e) {
 			// fall through with what we have
 		}
@@ -459,59 +464,157 @@ public class TabNode extends TreeNode implements IPropertyListener, Comparable<T
 		}
 	}
 
-	private void setProjectAndPath(IEditorReference editorReference) {
+	/** Project and location found for an editor input (never null fields). */
+	private static final class ResolvedInput {
+		IProject project;
+		String projectName = "";
+		String path = "";
+	}
 
-		IEditorInput editorInput;
+	private static <T> T adapt(Object o, Class<T> type) {
 		try {
-			editorInput = editorReference.getEditorInput();
-			if (editorInput instanceof IFileEditorInput) {
-				setProjectAndPathForIFileEditorInput(editorInput);
+			return Adapters.adapt(o, type);
+		} catch (Throwable t) {
+			return null; // third party adapters must never break the tab list
+		}
+	}
 
-			} else {
-				setProject(editorInput.getAdapter(IProject.class));
-				if (getProject() != null) {
-					setProjectName(getProject().getName());
-				}
+	/**
+	 * Resolution chain, never throws: IFileEditorInput -&gt; its file's project;
+	 * else the IProject adapter; else the project of an IFile / IResource adapter.
+	 * The location is the workspace path of the file / resource, else the path of
+	 * a file: URI input, else "" (no location, tab identified by editor id and
+	 * title). Best effort for editors that are no workspace file editors.
+	 */
+	private static ResolvedInput resolve(IEditorInput in) {
+		ResolvedInput r = new ResolvedInput();
+		if (in == null)
+			return r;
+		try {
+			if (in instanceof IFileEditorInput) {
+				IFile file = ((IFileEditorInput) in).getFile();
+				r.project = file.getProject();
+				r.projectName = r.project.getName();
+				if (file.getFullPath() != null)
+					r.path = file.getFullPath().toString();
+				return r;
 			}
+		} catch (Exception e) {
+			// fall through to the other strategies
+		}
+		try {
+			IProject adapterProject = adapt(in, IProject.class);
+			IResource resource = adapt(in, IFile.class);
+			if (resource == null)
+				resource = adapt(in, IResource.class);
+			IProject resourceProject = resource == null ? null : resource.getProject();
+			String name = ScopeResolver.firstNonBlank(adapterProject == null ? null : adapterProject.getName(),
+					resourceProject == null ? null : resourceProject.getName());
+			if (!name.isEmpty()) {
+				r.projectName = name;
+				r.project = adapterProject != null && name.equals(adapterProject.getName()) ? adapterProject
+						: resourceProject;
+			}
+			if (resource != null && resource.getFullPath() != null && !resource.getFullPath().isEmpty())
+				r.path = resource.getFullPath().toString();
+		} catch (Exception e) {
+			// keep what we have
+		}
+		if (r.path.isEmpty()) {
+			try {
+				if (in instanceof IURIEditorInput) {
+					java.net.URI uri = ((IURIEditorInput) in).getURI();
+					if (uri != null && "file".equalsIgnoreCase(uri.getScheme()))
+						r.path = new File(uri).getAbsolutePath();
+				}
+			} catch (Exception e) {
+				// not a local file
+			}
+		}
+		return r;
+	}
+
+	private void setProjectAndPath(IEditorReference editorReference) {
+		try {
+			IEditorInput editorInput = editorReference.getEditorInput();
+			ResolvedInput r = resolve(editorInput);
+			setProject(r.project);
+			if (r.project != null)
+				setProjectName(r.projectName);
+			if (!r.path.isEmpty())
+				setPath(r.path);
+			captureRestoreData(editorInput);
 		} catch (PartInitException e) {
 			e.printStackTrace();
 		}
-
 	}
 
-	private void setProjectAndPathForIFileEditorInput(IEditorInput editorInput) {
+	/**
+	 * Remembers factory id and saved state of the input's persistable element so a
+	 * closed pinned tab of a non-file editor can be restored after a restart (best
+	 * effort). Keeps the previous data if the input cannot provide it.
+	 */
+	private void captureRestoreData(IEditorInput input) {
 		try {
-
-			IFileEditorInput input = (IFileEditorInput) editorInput;
-			IFile file = input.getFile();
-			setProject(file.getProject());
-			setProjectName(getProject().getName());
-			file.getFullPath();
-			if (file.getFullPath() != null)
-				setPath(file.getFullPath().toString());
-		} catch (Exception e) {
-
-			try {
-				FileStoreEditorInput uriEditor = (FileStoreEditorInput) editorInput;
-
-				setPath((new java.io.File(uriEditor.getURI()).getAbsolutePath()));
-			} catch (Exception e1) {
-				// e1.printStackTrace();
-			}
-
+			IPersistableElement pe = input == null ? null : input.getPersistable();
+			if (pe == null)
+				return;
+			String id = pe.getFactoryId();
+			if (id == null || id.isEmpty())
+				return;
+			XMLMemento m = XMLMemento.createWriteRoot("input");
+			pe.saveState(m);
+			factoryId = id;
+			factoryState = m;
+		} catch (Throwable t) {
+			log("Cannot save restore data of tab '" + getTitle() + "'", t);
 		}
+	}
+
+	public String getFactoryId() {
+		return factoryId == null ? "" : factoryId;
+	}
+
+	public IMemento getFactoryState() {
+		return factoryState;
+	}
+
+	public boolean hasRestoreData() {
+		return !getFactoryId().isEmpty() && factoryState != null;
+	}
+
+	/** Input of the live editor, else the one kept from the time it was closed; null if unavailable. */
+	public IEditorInput getCurrentInput() {
+		try {
+			if (editorReference != null)
+				return editorReference.getEditorInput();
+		} catch (Exception e) {
+			// fall through
+		}
+		return closedInput;
+	}
+
+	/**
+	 * Best effort expectation that this tab can be reopened after its editor was
+	 * closed: it has a file location, restore data, or (this session) the closed
+	 * input. Only used for tooltips.
+	 */
+	public boolean canReopen() {
+		boolean location = ReopenSupport.hasFileLocation(getProjectName(), getPath());
+		return ReopenSupport.canReopen(location, hasRestoreData(), editorReference == null && closedInput != null);
 	}
 
 	@Override
 	public String getPath() {
 		if ("".equals(super.getPath()) && editorReference != null) {
 			try {
-				setProjectAndPathForIFileEditorInput(editorReference.getEditorInput());
-			} catch (PartInitException e) {
-				// TODO Auto-generated catch block
-				e.printStackTrace();
+				// lazy: only the location, the project is fixed when the node is created
+				String p = resolve(editorReference.getEditorInput()).path;
+				if (!p.isEmpty())
+					setPath(p);
+			} catch (Exception e) {
+				// no input available
 			}
-
 		}
 		return super.getPath();
 	}
@@ -637,8 +740,12 @@ public class TabNode extends TreeNode implements IPropertyListener, Comparable<T
 	 * opened with IDE.openEditor(page, file, editorId), file system files with
 	 * IDE.openEditor(page, uri, editorId, true). If that is impossible the
 	 * editor input saved at close time is reopened together with the closed
-	 * memento. Editors of other kinds (e.g. ABAP object editors) are best effort:
-	 * if nothing works a warning is logged and the node stays closed.
+	 * memento (this session only). After a restart, or if that fails, the editor
+	 * input is recreated from the persisted element factory data
+	 * ({@link IElementFactory}), when the editor input was persistable. Editors of
+	 * other kinds (e.g. non-file editors) are best effort: if nothing works a
+	 * warning is logged, a message is shown in the status line and the node stays
+	 * closed (pinned). Not verified for any particular product.
 	 * <p>
 	 * When the editor opens, the part listener rebinds this node (by TabKey).
 	 */
@@ -667,17 +774,63 @@ public class TabNode extends TreeNode implements IPropertyListener, Comparable<T
 		} catch (Exception e) {
 			log("Reopening tab '" + getTitle() + "' by file failed, trying closed editor state", e);
 		}
-		try {
-			if (closedInput != null) {
+		if (closedInput != null) {
+			try {
 				page.openEditors(new IEditorInput[] { closedInput }, new String[] { editorId }, closedMementos,
 						IWorkbenchPage.MATCH_INPUT, 0);
 				return;
+			} catch (Exception e) {
+				log("Reopening tab '" + getTitle() + "' from closed state failed", e);
 			}
-		} catch (Exception e) {
-			log("Reopening tab '" + getTitle() + "' from closed state failed", e);
-			return;
 		}
-		log("Cannot reopen tab '" + getTitle() + "' (editor " + editorId + "): input not available", null);
+		if (hasRestoreData()) {
+			try {
+				if (openFromFactory(page))
+					return;
+			} catch (Throwable e) {
+				log("Reopening tab '" + getTitle() + "' from persisted editor input data failed", e);
+			}
+		}
+		log("Cannot reopen tab '" + getTitle() + "' (editor " + editorId + "): no usable input", null);
+		showReopenFailed();
+	}
+
+	/** Recreates the editor input from the persisted element factory data and opens it. */
+	private boolean openFromFactory(IWorkbenchPage page) throws PartInitException {
+		IElementFactory factory = PlatformUI.getWorkbench().getElementFactory(factoryId);
+		if (factory == null) {
+			log("Cannot reopen tab '" + getTitle() + "': element factory '" + factoryId + "' not found", null);
+			return false;
+		}
+		IAdaptable element = factory.createElement(factoryState);
+		if (!(element instanceof IEditorInput)) {
+			log("Cannot reopen tab '" + getTitle() + "': factory '" + factoryId + "' returned no editor input", null);
+			return false;
+		}
+		page.openEditor((IEditorInput) element, editorId);
+		return true;
+	}
+
+	/** Non-modal hint in the status line of the view; cleared after a few seconds. */
+	private void showReopenFailed() {
+		try {
+			final Display display = Display.getDefault();
+			IWorkbenchPage page = PlatformUI.getWorkbench().getActiveWorkbenchWindow().getActivePage();
+			if (display == null || display.isDisposed() || page == null || page.findView(VTView.ID) == null)
+				return;
+			final org.eclipse.jface.action.IStatusLineManager slm = page.findView(VTView.ID).getViewSite()
+					.getActionBars().getStatusLineManager();
+			slm.setErrorMessage("Vertical Tabs: '" + getTitle() + "' could not be reopened automatically.");
+			display.timerExec(8000, () -> {
+				try {
+					slm.setErrorMessage(null);
+				} catch (Exception e) {
+					// view closed meanwhile
+				}
+			});
+		} catch (Exception e) {
+			// message is only a hint
+		}
 	}
 
 	private void addToOldUIPart() {

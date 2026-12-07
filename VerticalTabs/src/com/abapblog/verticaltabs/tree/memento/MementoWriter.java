@@ -77,6 +77,10 @@ public class MementoWriter extends MementoOperations {
 			t.pinned = tn.isPinned();
 			t.closedPinned = !tn.isBound();
 			t.lastAccess = tn.getLastAccessTime();
+			if (tn.isPinned() && tn.hasRestoreData()) {
+				t.factoryId = tn.getFactoryId();
+				t.factoryState = tn.getFactoryState();
+			}
 			String description = null;
 			if (tn instanceof INodeWithDescription) {
 				description = ((INodeWithDescription) tn).getObjectDescription();

@@ -7,12 +7,12 @@
 </head>
 
 <body id="doc-body">
-	<h2 class="heading">Vertical Tabs Release Notes  - 0.1.0</h2>
+	<h2 class="heading">Vertical Tabs Release Notes  - 0.2.0</h2>
 	<h3>Custom project-scoped groups</h3>
 	<p>Groups can now be created explicitly with <em>New Group...</em>, renamed (F2, inline or <em>Rename</em>) and deleted with <em>Delete Group</em> (the tabs are kept). Tabs are assigned by drag &amp; drop or via <em>Move to Group</em> / <em>Remove from Group</em> in the context menu. A tab can only join groups of its own project; editors without a project use groups without a project. Groups from older versions stay unscoped and accept any tab. Group names are unique per project (case-insensitive). Empty groups you created are kept and persisted.</p>
 
 	<h3>Pinned tabs</h3>
-	<p>Pinned tabs stay in the list when their editor is closed and re-open it on click (best effort for non-file editors such as ABAP / SAP GUI). Unpinned closed tabs disappear. <strong>Behaviour change:</strong> closed unpinned tabs are no longer remembered across sessions.</p>
+	<p>Pinned tabs stay in the list when their editor is closed and re-open it on click (best effort for non-file editors). Unpinned closed tabs disappear. <strong>Behaviour change:</strong> closed unpinned tabs are no longer remembered across sessions.</p>
 
 	<h3>Status column</h3>
 	<p>New Status column (visible by default, at the far right, can be switched off in Preferences): amber square with pencil = <em>Open, unsaved changes</em>; green circle with check = <em>Open</em>; grey pushpin = <em>Closed (pinned) - double click to reopen</em>.</p>
@@ -20,8 +20,22 @@
 	<h3>Sorting inside a group</h3>
 	<p>Context menu on a group &gt; <em>Sort Group By</em>: Name (case-insensitive, default), Access time (most recent first), Modification time (file timestamp, most recent first, unknown last) or Manual. The global sort modes are unchanged. Modification time is unknown for editors without a file and is refreshed on save/activation; there is no file-system watcher.</p>
 
+	<h3>Editors that are not workspace file editors (best effort)</h3>
+	<p>Based on standard Eclipse mechanisms; <strong>not verified against webMethods Designer</strong> or any other specific product. Use <em>Copy Tab Diagnostics</em> to report issues.</p>
+	<ul>
+		<li><strong>Project resolution:</strong> file input &gt; project, else the project adapter, else the project of a file/resource adapter, else no project. A resource adapter also provides the location of the tab.</li>
+		<li><strong>Reopening closed pinned tabs after a restart:</strong> if the editor input is persistable, its factory id and saved state are stored with the tab and used to recreate the input when the tab is clicked (tried after the file strategies). If everything fails, a hint is shown in the status line, the problem is logged and the tab stays closed (pinned).</li>
+		<li><strong>Pin guidance:</strong> pinning stays allowed; the status tooltip says <em>May not reopen automatically</em> for pinned tabs without file location or restore data. The status icon still has three states.</li>
+		<li><strong>Tabs with identical names</strong> get a muted qualifier (shortest distinguishing parent folders, or the project) in the name column. Preference <em>Show qualifier for tabs with identical names</em>, default on; sorting and manual titles are not affected.</li>
+		<li><strong>Create Groups from Projects...</strong> (view menu and context menu): one group per project for the ungrouped tabs; existing groups named like the project are reused; tabs without project are left alone.</li>
+		<li><strong>Copy Tab Diagnostics</strong> (view menu): copies a text report (editor id, input class, adapter results, resolved project, key, status, persistable/factory id, plugin and Eclipse build version) of the selected or all tabs to the clipboard. No file contents.</li>
+	</ul>
+
 	<h3>Build and compatibility</h3>
-	<p>Java 17 is the maximum (JavaSE-17, class files major 61). Built with JDK 17, Maven 3.9.x and Tycho 4.0.13 against Eclipse 2024-12. See BUILD.md. These features were covered by unit tests of the model/persistence logic only and have not been verified in a live Eclipse workbench; the ABAP bundle is not built by default.</p>
+	<p>Java 17 is the maximum (JavaSE-17, class files major 61). Built with JDK 17, Maven 3.9.x and Tycho 4.0.13 against Eclipse 2022-09 (4.25). See BUILD.md. These features were covered by unit tests of the model/persistence logic only and have not been verified in a live Eclipse workbench.</p>
+
+	<h3>Removed</h3>
+	<p>The SAP/ABAP-specific bundle and feature were removed from this build; the generic extension points remain.</p>
 
 	<h2 class="heading">Vertical Tabs Release Notes  - 0.0.9</h2>
 	<h3>Minor adaptation + Extensions</h3>

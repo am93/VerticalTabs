@@ -34,6 +34,10 @@ public final class GroupsStateCodec {
 			if (t.description != null) {
 				m.putString(MementoConstants.Keys.NodeDescription, t.description);
 			}
+			if (t.hasRestoreData()) {
+				m.putString(MementoConstants.Keys.NodeFactoryId, t.factoryId);
+				m.createChild(MementoConstants.Types.FactoryState).putMemento(t.factoryState);
+			}
 		}
 		IMemento groups = treeNodes.createChild(MementoConstants.Types.GroupNodes, MementoConstants.Ids.GroupNodes);
 		for (GroupModel g : state.groups) {
@@ -78,6 +82,13 @@ public final class GroupsStateCodec {
 				t.lastAccess = parseLong(m.getString(MementoConstants.Keys.NodeLastAccess));
 				Integer idx = m.getInteger(MementoConstants.Keys.NodeSortIndex);
 				t.sortIndex = idx == null ? -1 : idx.intValue();
+				// optional, absent in older files: no restore data
+				String factoryId = nz(m.getString(MementoConstants.Keys.NodeFactoryId));
+				IMemento factoryState = m.getChild(MementoConstants.Types.FactoryState);
+				if (!factoryId.isEmpty() && factoryState != null) {
+					t.factoryId = factoryId;
+					t.factoryState = factoryState;
+				}
 				state.tabs.add(t);
 			}
 		}

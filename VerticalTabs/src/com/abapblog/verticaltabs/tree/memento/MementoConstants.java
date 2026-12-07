@@ -11,6 +11,8 @@ public abstract class MementoConstants {
 		public static final String GroupNode = "GroupNode";
 		public static final String ProjectNodes = "ProjectNodes";
 		public static final String ProjectNode = "ProjectNode";
+		/** Optional child of a TabNode: copy of the saved state of the editor input's persistable element. */
+		public static final String FactoryState = "FactoryState";
 	}
 
 	public abstract static class Ids {
@@ -47,6 +49,8 @@ public abstract class MementoConstants {
 		public static final String NodeLastAccess = "LastAccess";
 		public static final String NodeClosedPinned = "ClosedPinned";
 		public static final String NodeKeyInstance = "KeyInstance";
+		/** Optional: element factory id of the editor input (best effort restore of non-file editors). */
+		public static final String NodeFactoryId = "FactoryId";
 	}
 
 }

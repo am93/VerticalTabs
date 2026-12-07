@@ -293,7 +293,7 @@ public class NodesFactory {
 
 	/**
 	 * Binds the unbound node to the new editor. Nodes restored from the file are
-	 * plain TabNodes; if a TabNode extension (e.g. ABAP) wants another node class
+	 * plain TabNodes; if a TabNode extension wants another node class
 	 * for this editor, the plain node is replaced by the extension's node, which
 	 * takes over id, group, pin, titles, order, access time and description.
 	 */
