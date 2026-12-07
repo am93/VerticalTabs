@@ -7,6 +7,22 @@
 </head>
 
 <body id="doc-body">
+	<h2 class="heading">Vertical Tabs Release Notes  - 0.1.0</h2>
+	<h3>Custom project-scoped groups</h3>
+	<p>Groups can now be created explicitly with <em>New Group...</em>, renamed (F2, inline or <em>Rename</em>) and deleted with <em>Delete Group</em> (the tabs are kept). Tabs are assigned by drag &amp; drop or via <em>Move to Group</em> / <em>Remove from Group</em> in the context menu. A tab can only join groups of its own project; editors without a project use groups without a project. Groups from older versions stay unscoped and accept any tab. Group names are unique per project (case-insensitive). Empty groups you created are kept and persisted.</p>
+
+	<h3>Pinned tabs</h3>
+	<p>Pinned tabs stay in the list when their editor is closed and re-open it on click (best effort for non-file editors such as ABAP / SAP GUI). Unpinned closed tabs disappear. <strong>Behaviour change:</strong> closed unpinned tabs are no longer remembered across sessions.</p>
+
+	<h3>Status column</h3>
+	<p>New Status column (visible by default, at the far right, can be switched off in Preferences): amber square with pencil = <em>Open, unsaved changes</em>; green circle with check = <em>Open</em>; grey pushpin = <em>Closed (pinned) - double click to reopen</em>.</p>
+
+	<h3>Sorting inside a group</h3>
+	<p>Context menu on a group &gt; <em>Sort Group By</em>: Name (case-insensitive, default), Access time (most recent first), Modification time (file timestamp, most recent first, unknown last) or Manual. The global sort modes are unchanged. Modification time is unknown for editors without a file and is refreshed on save/activation; there is no file-system watcher.</p>
+
+	<h3>Build and compatibility</h3>
+	<p>Java 17 is the maximum (JavaSE-17, class files major 61). Built with JDK 17, Maven 3.9.x and Tycho 4.0.13 against Eclipse 2024-12. See BUILD.md. These features were covered by unit tests of the model/persistence logic only and have not been verified in a live Eclipse workbench; the ABAP bundle is not built by default.</p>
+
 	<h2 class="heading">Vertical Tabs Release Notes  - 0.0.9</h2>
 	<h3>Minor adaptation + Extensions</h3>
 	<p>Several small bugs were solved and performance was tweaked. <br/>

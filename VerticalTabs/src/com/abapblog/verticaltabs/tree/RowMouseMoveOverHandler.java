@@ -9,7 +9,10 @@ public class RowMouseMoveOverHandler {
 
 	public void handleClick(MouseEvent e, ITreeNode treeNode, int columnIndex) {
 
-		switch (Columns.fromInteger(columnIndex)) {
+		Columns column = Columns.fromInteger(columnIndex);
+		if (column == null)
+			return;
+		switch (column) {
 		case CLOSE:
 			if (treeNode instanceof TabNode) {
 				TabNode tabNode = (TabNode) treeNode;

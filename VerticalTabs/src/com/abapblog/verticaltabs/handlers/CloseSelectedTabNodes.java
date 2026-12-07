@@ -39,6 +39,13 @@ public class CloseSelectedTabNodes implements IHandler {
 		for (Object selectedNode : selection) {
 			if (selectedNode instanceof TabNode) {
 				TabNode tabNode = (TabNode) selectedNode;
+				if (!tabNode.isBound()) {
+					// closed pinned tab: "close" unpins it and drops it from the list
+					tabNode.unpin();
+					if (TreeContentProvider.getNodesFactory() != null)
+						TreeContentProvider.getNodesFactory().removeTabNode(tabNode);
+					continue;
+				}
 				if (tabNode.getParent() == null)
 					continue;
 				editorReferencesToClose.add(tabNode.getEditorReference());
@@ -46,8 +53,12 @@ public class CloseSelectedTabNodes implements IHandler {
 			if (selectedNode instanceof GroupNode || selectedNode instanceof ProjectNode) {
 				ITreeNode tn = (ITreeNode) selectedNode;
 				for (ITreeNode treeNode : tn.getChildren()) {
+					if (!(treeNode instanceof TabNode))
+						continue;
 					TabNode tabNode = (TabNode) treeNode;
-					editorReferencesToClose.add(tabNode.getEditorReference());
+					// closed tabs inside a closed container have no editor and are left alone
+					if (tabNode.getEditorReference() != null)
+						editorReferencesToClose.add(tabNode.getEditorReference());
 				}
 			}
 		}

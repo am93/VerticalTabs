@@ -29,12 +29,14 @@ public class RowClickHandler implements IRowClickExtension {
 
 	@Override
 	public Boolean handleClick(MouseEvent e, ITreeNode treeNode, int columnIndex) {
-		if (!(e.stateMask == SWT.CTRL) || e.button != 1 || !Columns.fromInteger(columnIndex).equals(Columns.NAME)
+		if (!(e.stateMask == SWT.CTRL) || e.button != 1 || !Columns.NAME.equals(Columns.fromInteger(columnIndex))
 				|| e.count < 2)
 			return false;
 		if (!(treeNode instanceof TabNode))
 			return false;
 		final TabNode treeObject = (TabNode) treeNode;
+		if (treeObject.getEditorReference() == null)
+			return false; // closed pinned tab (unbound): no editor to navigate from
 		IEditorPart editor = treeObject.getEditorReference().getEditor(true);
 		if (editor instanceof IAdtFormEditor) {
 			IProject ABAPProject = getProjectFromProjectChooserDialog();

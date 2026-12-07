@@ -107,6 +107,8 @@ public class SapGuiLifeCycleListener implements ISapGuiLifeCycleListener {
 				String transaction = eventProperties.get(EventPropertyTransaction);
 				String program = eventProperties.get(EventPropertyProgram);
 				String description = eventProperties.get(EventPropertyTitle);
+				if (!(set.getValue() instanceof SapGuiNode))
+					continue; // e.g. a plain node rebound after a restart
 				SapGuiNode node = (SapGuiNode) set.getValue();
 				node.setShouldIgnorePropertyChange(true);
 				if (updateTitleAndDescription(editorPart, transaction, program, description, node)) {

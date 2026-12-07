@@ -21,7 +21,8 @@ public class AbapTabNode extends TabNode implements INodeWithDescription {
 	}
 
 	public AdtVersionEnum getActivationState() {
-
+		if (getEditorReference() == null)
+			return null; // closed pinned tab (unbound)
 		try {
 			IFile file = ((IFileEditorInput) getEditorReference().getEditorInput()).getFile();
 			return AdtRequestDataProviderFactory.createAdtRequestDataProvider(file).getCurrentVersion();
@@ -33,6 +34,8 @@ public class AbapTabNode extends TabNode implements INodeWithDescription {
 	}
 
 	public Boolean isLocked() {
+		if (getEditorReference() == null)
+			return false; // closed pinned tab (unbound)
 		try {
 			IFile file = ((IFileEditorInput) getEditorReference().getEditorInput()).getFile();
 			return AdtRequestDataProviderFactory.createAdtRequestDataProvider(file).isLocked();
@@ -45,8 +48,9 @@ public class AbapTabNode extends TabNode implements INodeWithDescription {
 	@Override
 	public String getObjectDescription() {
 		String description = "";
-		IEditorPart editor;
-		editor = getEditorReference().getEditor(false);
+		IEditorPart editor = null;
+		if (getEditorReference() != null) // closed pinned tab (unbound): no editor
+			editor = getEditorReference().getEditor(false);
 		if (editor instanceof IAdtFormEditor) {
 			try {
 				IAdtFormEditor adtFE = (IAdtFormEditor) editor;

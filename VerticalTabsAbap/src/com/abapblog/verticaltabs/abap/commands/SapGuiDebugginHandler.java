@@ -72,6 +72,8 @@ public class SapGuiDebugginHandler extends ContributionItem {
 	}
 
 	public ISapGui getGuiEditorPart(IEditorReference editorReference) {
+		if (editorReference == null)
+			return null; // closed pinned tab (unbound)
 		IEditorPart editor = editorReference.getEditor(false);
 		if (editor instanceof ISapGui) {
 			return (ISapGui) editor;

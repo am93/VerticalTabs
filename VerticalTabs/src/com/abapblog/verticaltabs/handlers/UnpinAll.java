@@ -35,8 +35,14 @@ public class UnpinAll implements IHandler {
 			if (selectedNode instanceof GroupNode || selectedNode instanceof ProjectNode) {
 				ITreeNode tn = (ITreeNode) selectedNode;
 				for (ITreeNode child : tn.getChildren()) {
+					if (!(child instanceof TabNode))
+						continue;
 					TabNode tabNode = (TabNode) child;
 					tabNode.unpin();
+					if (!tabNode.isBound() && TreeContentProvider.getNodesFactory() != null) {
+						// closed tab that is not pinned any more: remove it from the list
+						TreeContentProvider.getNodesFactory().removeTabNode(tabNode);
+					}
 				}
 
 			}

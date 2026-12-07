@@ -1,5 +1,10 @@
 package com.abapblog.verticaltabs.tree;
 
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+
+import org.eclipse.jface.dialogs.MessageDialog;
 import org.eclipse.jface.viewers.IStructuredSelection;
 import org.eclipse.jface.viewers.TreeViewer;
 import org.eclipse.swt.dnd.DND;
@@ -9,6 +14,8 @@ import org.eclipse.swt.dnd.DropTargetEvent;
 import org.eclipse.swt.dnd.DropTargetListener;
 import org.eclipse.swt.dnd.TextTransfer;
 import org.eclipse.swt.dnd.Transfer;
+import org.eclipse.swt.widgets.Display;
+import org.eclipse.swt.widgets.Shell;
 import org.eclipse.swt.widgets.TreeItem;
 
 import com.abapblog.verticaltabs.tree.nodes.GroupNode;
@@ -30,8 +37,13 @@ public class TreeDragAndDrop implements DragSourceListener, DropTargetListener {
 		treeViewer.addDropSupport(operations, types, this);
 	}
 
-	@Override
-	public void dragEnter(final DropTargetEvent event) {
+	/**
+	 * Same mapping on every drag event (DROP_DEFAULT means "group", i.e. COPY),
+	 * then the grouping drop is rejected (DROP_NONE: "not allowed" cursor, no
+	 * highlight) if it would break the project scope rules of the groups. The
+	 * result is recomputed on every event, never remembered.
+	 */
+	private void applyOperationAndValidation(final DropTargetEvent event) {
 		if (event.detail == DND.DROP_DEFAULT) {
 			if ((event.operations & DND.DROP_COPY) != 0) {
 				event.detail = DND.DROP_COPY;
@@ -39,17 +51,87 @@ public class TreeDragAndDrop implements DragSourceListener, DropTargetListener {
 				event.detail = DND.DROP_NONE;
 			}
 		}
+		event.feedback = DND.FEEDBACK_SCROLL | DND.FEEDBACK_SELECT | DND.FEEDBACK_EXPAND;
+		if (event.detail == DND.DROP_COPY && validateGrouping(event.item) != null) {
+			event.detail = DND.DROP_NONE;
+			event.feedback = DND.FEEDBACK_SCROLL;
+		}
+	}
+
+	@Override
+	public void dragEnter(final DropTargetEvent event) {
+		applyOperationAndValidation(event);
 	}
 
 	@Override
 	public void dragOver(final DropTargetEvent event) {
-		event.feedback = DND.FEEDBACK_SCROLL | DND.FEEDBACK_SELECT | DND.FEEDBACK_EXPAND;
+		applyOperationAndValidation(event);
 	}
 
 	@Override
 	public void dragOperationChanged(final DropTargetEvent event) {
-		// Not needed at the moment
+		applyOperationAndValidation(event);
+	}
 
+	/**
+	 * Checks whether the dragged tabs may be grouped by dropping them on the item.
+	 *
+	 * @return null if allowed, otherwise the reason
+	 */
+	private String validateGrouping(org.eclipse.swt.widgets.Widget item) {
+		if (TreeContentProvider.getManualRoot() == null
+				|| !TreeContentProvider.getManualRoot().equals(TreeContentProvider.getInvisibleRoot()))
+			return "Groups are only available in the flat list (not grouped by project).";
+		NodesFactory nodesFactory = TreeContentProvider.getNodesFactory();
+		if (nodesFactory == null)
+			return "Not ready.";
+		if (item == null)
+			return null; // empty area: removes the tabs from their groups
+		Object data = item.getData();
+		GroupNode targetGroup = null;
+		if (data instanceof GroupNode) {
+			targetGroup = (GroupNode) data;
+		} else if (data instanceof TabNode) {
+			targetGroup = nodesFactory.getGroupNodes().get(data); // null: a new unscoped group would be created
+		} else {
+			return "Tabs can only be dropped on a group or another tab.";
+		}
+		IStructuredSelection selection = (IStructuredSelection) treeViewer.getSelection();
+		if (targetGroup == null) {
+			// a new group is created for the target tab: it is bound to that tab's project
+			TabNode targetTab = (TabNode) data;
+			for (Object o : selection) {
+				if (o instanceof TabNode && o != data
+						&& !((TabNode) o).getProjectName().equals(targetTab.getProjectName()))
+					return "'" + ((TabNode) o).getTitle() + "' belongs to another project than '" + targetTab.getTitle()
+							+ "'; a group only holds tabs of one project.";
+			}
+			return null;
+		}
+		for (Object o : selection) {
+			if (o instanceof TabNode && o != data) {
+				TabNode tab = (TabNode) o;
+				if (!nodesFactory.getGroupRegistry().canAssign(targetGroup.getID().toString(), tab.getProjectName()))
+					return "'" + tab.getTitle() + "' (project "
+							+ (tab.getProjectName().isEmpty() ? "none" : tab.getProjectName())
+							+ ") cannot be added to group '" + targetGroup.getTitle() + "' of project "
+							+ (targetGroup.getProjectScope().isEmpty() ? "none" : targetGroup.getProjectScope())
+							+ ".";
+			}
+		}
+		return null;
+	}
+
+	private void showWarningLater(final String message) {
+		final Shell shell = treeViewer.getControl().getShell();
+		Display d = Display.getDefault();
+		if (d == null || d.isDisposed())
+			return;
+		// not from inside the drop callback: a modal dialog there can wedge the drag session
+		d.asyncExec(() -> {
+			if (!shell.isDisposed())
+				MessageDialog.openWarning(shell, "Group", message);
+		});
 	}
 
 	@Override
@@ -84,6 +166,11 @@ public class TreeDragAndDrop implements DragSourceListener, DropTargetListener {
 			return;
 		}
 		final TreeItem targetItem = (TreeItem) event.item;
+		String problem = validateGrouping(targetItem);
+		if (problem != null) {
+			showWarningLater(problem + "\nNothing was changed.");
+			return;
+		}
 		try {
 			ITreeNode targetNode = (ITreeNode) targetItem.getData();
 			for (Object selectedNode : dndSourceSelection) {
@@ -178,13 +265,20 @@ public class TreeDragAndDrop implements DragSourceListener, DropTargetListener {
 		NodesFactory nodesFactory = TreeContentProvider.getNodesFactory();
 		switch (nodeType) {
 		case PROJECT:
-			return nodesFactory.getProjectNodes().values().toArray(new ITreeNode[0]);
+			return new LinkedHashSet<ITreeNode>(nodesFactory.getProjectNodes().values()).toArray(new ITreeNode[0]);
 		case TAB:
-			return nodesFactory.getTabNodes().values().toArray(new ITreeNode[0]);
+			// all tabs, also closed (unbound) ones
+			return nodesFactory.getAllTabNodes().toArray(new ITreeNode[0]);
 		case GROOT:
 			break;
 		case GROUP:
-			return nodesFactory.getGroupNodes().values().toArray(new ITreeNode[0]);
+			// every group shown in the list (also empty ones), each once
+			List<ITreeNode> groups = new ArrayList<ITreeNode>();
+			for (ITreeNode n : TreeContentProvider.getManualRoot().getChildren()) {
+				if (n instanceof GroupNode)
+					groups.add(n);
+			}
+			return groups.toArray(new ITreeNode[0]);
 		default:
 			break;
 		}
@@ -195,6 +289,7 @@ public class TreeDragAndDrop implements DragSourceListener, DropTargetListener {
 	public void dragStart(DragSourceEvent event) {
 		final TreeItem[] selection = treeViewer.getTree().getSelection();
 		if (selection.length > 0) {
+			dndSourceSelection = (IStructuredSelection) treeViewer.getSelection();
 			event.doit = true;
 		} else {
 			event.doit = false;

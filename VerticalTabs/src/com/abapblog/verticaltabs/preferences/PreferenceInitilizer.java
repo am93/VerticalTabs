@@ -19,6 +19,7 @@ public class PreferenceInitilizer extends AbstractPreferenceInitializer {
 		store.setDefault(PreferenceConstants.COLUMN_WIDTH_PROJECT, 120);
 		store.setDefault(PreferenceConstants.COLUMN_WIDTH_NAME, 300);
 		store.setDefault(PreferenceConstants.COLUMN_WIDTH_PATH, 300);
+		store.setDefault(PreferenceConstants.COLUMN_WIDTH_STATUS, 28);
 		store.setDefault(PreferenceConstants.SEPARATE_TABS_FOR_SPLITTED_EDITORS, true);
 		store.setDefault(PreferenceConstants.TAB_NAVIGATION, TabNavigation.AT_SELECTION.name());
 		store.setDefault(PreferenceConstants.SELECT_ACTIVE_TAB_IN_TREE, true);
@@ -33,12 +34,14 @@ public class PreferenceInitilizer extends AbstractPreferenceInitializer {
 		store.setDefault(PreferenceConstants.COLUMN_VISIBILITY_PROJECT, Columns.VISIBLE);
 		store.setDefault(PreferenceConstants.COLUMN_VISIBILITY_NAME, Columns.VISIBLE);
 		store.setDefault(PreferenceConstants.COLUMN_VISIBILITY_PATH, Columns.VISIBLE);
+		store.setDefault(PreferenceConstants.COLUMN_VISIBILITY_STATUS, Columns.VISIBLE);
 		store.setDefault(PreferenceConstants.COLUMN_VISIBILITY_NAME_DESCRIPTION, true);
 		store.setDefault(PreferenceConstants.COLUMN_INDEX_CLOSE, 1);
 		store.setDefault(PreferenceConstants.COLUMN_INDEX_PIN, 2);
 		store.setDefault(PreferenceConstants.COLUMN_INDEX_PROJECT, 3);
 		store.setDefault(PreferenceConstants.COLUMN_INDEX_NAME, 0);
 		store.setDefault(PreferenceConstants.COLUMN_INDEX_PATH, 4);
+		store.setDefault(PreferenceConstants.COLUMN_INDEX_STATUS, 5);
 	}
 
 }

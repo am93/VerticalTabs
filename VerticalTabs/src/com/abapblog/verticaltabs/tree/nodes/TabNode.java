@@ -1,7 +1,15 @@
 package com.abapblog.verticaltabs.tree.nodes;
 
+import java.io.File;
+import java.util.UUID;
+
 import org.eclipse.core.resources.IFile;
 import org.eclipse.core.resources.IProject;
+import org.eclipse.core.resources.IResource;
+import org.eclipse.core.resources.ResourcesPlugin;
+import org.eclipse.core.runtime.IStatus;
+import org.eclipse.core.runtime.Path;
+import org.eclipse.core.runtime.Status;
 import org.eclipse.e4.ui.model.application.ui.MElementContainer;
 import org.eclipse.e4.ui.model.application.ui.basic.MPart;
 import org.eclipse.e4.ui.model.application.ui.basic.impl.CompositePartImpl;
@@ -9,12 +17,15 @@ import org.eclipse.e4.ui.model.application.ui.basic.impl.PartImpl;
 import org.eclipse.e4.ui.model.application.ui.basic.impl.PartSashContainerImpl;
 import org.eclipse.e4.ui.workbench.IPresentationEngine;
 import org.eclipse.jface.preference.IPreferenceStore;
+import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.ui.IEditorInput;
 import org.eclipse.ui.IEditorPart;
 import org.eclipse.ui.IEditorReference;
 import org.eclipse.ui.IFileEditorInput;
 import org.eclipse.ui.IMemento;
+import org.eclipse.ui.ISharedImages;
+import org.eclipse.ui.IURIEditorInput;
 import org.eclipse.ui.IPropertyListener;
 import org.eclipse.ui.IWorkbenchPage;
 import org.eclipse.ui.IWorkbenchPart;
@@ -23,9 +34,14 @@ import org.eclipse.ui.IWorkbenchPartReference;
 import org.eclipse.ui.PartInitException;
 import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.ide.FileStoreEditorInput;
+import org.eclipse.ui.ide.IDE;
 import org.eclipse.ui.internal.WorkbenchPartReference;
 
 import com.abapblog.verticaltabs.Activator;
+import com.abapblog.verticaltabs.model.PersistedTab;
+import com.abapblog.verticaltabs.model.TabEntry;
+import com.abapblog.verticaltabs.model.TabKey;
+import com.abapblog.verticaltabs.model.TabStatus;
 import com.abapblog.verticaltabs.preferences.PreferenceConstants;
 import com.abapblog.verticaltabs.tree.TreeContentProvider;
 
@@ -49,16 +65,291 @@ public class TabNode extends TreeNode implements IPropertyListener, Comparable<T
 	private final static IPreferenceStore store = Activator.getDefault().getPreferenceStore();
 	private MElementContainer parentContainer;
 	private MPart editorPart;
+	/** Editor id, kept so it is available while the node is unbound. */
+	private String editorId = "";
+	private TabKey key;
+	private long lastAccessTime = 0L;
+	/** Input of the editor at the time it was closed (pinned, unbound nodes). */
+	private IEditorInput closedInput;
+	/** Object description kept for nodes that have no description of their own (unbound / plain nodes). */
+	private String persistedDescription = "";
 
 	public TabNode(IEditorReference editorReference) {
 		super(editorReference.getTitle(), editorReference.getTitleImage(), editorReference.getTitleToolTip());
 		this.setEditorReference(editorReference);
+		this.editorId = editorReference.getId();
 		editorReference.addPropertyListener(this);
-		setProjectAndPath(editorReference);
-		setSortIndex(getNextSortIndex());
-		setOriginalTitle(editorReference.getTitle());
-		setSplitOfEdior(editorReference);
-		addUIParts();
+		try {
+			setProjectAndPath(editorReference);
+			setSortIndex(getNextSortIndex());
+			setOriginalTitle(editorReference.getTitle());
+			setSplitOfEdior(editorReference);
+			addUIParts();
+			this.key = computeKey();
+		} catch (RuntimeException e) {
+			// e.g. SplittedEditorTabNotAllowedException: do not leave a listener behind (mirrors bind())
+			try {
+				editorReference.removePropertyListener(this);
+			} catch (Exception ignore) {
+				// part reference already disposed
+			}
+			throw e;
+		}
+	}
+
+	/**
+	 * Creates an UNBOUND (closed, pinned) node from persisted data. It has no
+	 * editor reference until {@link #bind(IEditorReference)} is called.
+	 */
+	public TabNode(PersistedTab persisted) {
+		super(persisted.cleanName(), placeholderImage(), persisted.path);
+		this.editorId = persisted.editorId == null ? "" : persisted.editorId;
+		setProjectName(persisted.project);
+		setPath(persisted.path);
+		resolveWorkspaceProject(persisted.project);
+		this.originalTitle = persisted.cleanName();
+		String mt = persisted.manualTitle == null ? "" : persisted.manualTitle;
+		this.manualTitle = mt.startsWith("*") ? mt.substring(1) : mt;
+		this.pinned = true;
+		this.lastAccessTime = persisted.lastAccess;
+		this.persistedDescription = persisted.description == null ? "" : persisted.description;
+		if (persisted.keyInstance != null && persisted.keyInstance.startsWith("split:")) {
+			this.splitTag = persisted.keyInstance.substring("split:".length());
+			this.splitIndex = SPLIT_INDEX_CLONED;
+		}
+		try {
+			if (persisted.id != null && !persisted.id.isEmpty())
+				setID(UUID.fromString(persisted.id));
+		} catch (IllegalArgumentException e) {
+			// keep generated id
+		}
+		setSortIndex(persisted.sortIndex >= 0 ? Integer.valueOf(persisted.sortIndex) : getNextSortIndex());
+		this.key = computeKey();
+	}
+
+	private static Image placeholderImage() {
+		try {
+			return PlatformUI.getWorkbench().getSharedImages().getImage(ISharedImages.IMG_OBJ_FILE);
+		} catch (Throwable t) {
+			return null;
+		}
+	}
+
+	private void resolveWorkspaceProject(String name) {
+		try {
+			if (name != null && !name.isEmpty()) {
+				IProject p = ResourcesPlugin.getWorkspace().getRoot().getProject(name);
+				if (p.exists())
+					setProject(p);
+			}
+		} catch (Exception e) {
+			// not in workspace
+		}
+	}
+
+	private static void log(String message, Throwable t) {
+		try {
+			Activator.getDefault().getLog().log(new Status(IStatus.WARNING, Activator.PLUGIN_ID, message, t));
+		} catch (Throwable ignore) {
+			// logging must never break the UI
+		}
+	}
+
+	// ------------------------------------------------------------------ key /
+	// status / binding
+
+	private static String stripStar(String t) {
+		return t != null && t.startsWith("*") ? t.substring(1) : (t == null ? "" : t);
+	}
+
+	private TabKey computeKey() {
+		// getPath() resolves the path lazily from the editor input, exactly like keyFor()
+		String p = getPath();
+		String loc = p == null || p.isEmpty() ? "title:" + stripStar(originalTitle) : p;
+		String instance = splitIndex == SPLIT_INDEX_CLONED ? "split:" + splitTag : "";
+		return TabKey.of(editorId, getProjectName(), loc, instance);
+	}
+
+	/**
+	 * Key of an editor reference as a not-split tab (used to find an unbound node
+	 * to rebind). Best effort; never throws.
+	 */
+	public static TabKey keyFor(IEditorReference er) {
+		String project = "";
+		String path = "";
+		try {
+			IEditorInput in = er.getEditorInput();
+			if (in instanceof IFileEditorInput) {
+				IFile f = ((IFileEditorInput) in).getFile();
+				project = f.getProject().getName();
+				if (f.getFullPath() != null)
+					path = f.getFullPath().toString();
+			} else {
+				IProject p = in.getAdapter(IProject.class);
+				if (p != null)
+					project = p.getName();
+				if (in instanceof FileStoreEditorInput)
+					path = new File(((FileStoreEditorInput) in).getURI()).getAbsolutePath();
+			}
+		} catch (Exception e) {
+			// fall through with what we have
+		}
+		String loc = path.isEmpty() ? "title:" + stripStar(er.getTitle()) : path;
+		return TabKey.of(er.getId(), project, loc);
+	}
+
+	/** Stable identity of this tab across close/reopen. */
+	public TabKey getKey() {
+		if (key == null)
+			key = computeKey();
+		return key;
+	}
+
+	/**
+	 * Recomputes the key (e.g. after a path/split change).
+	 *
+	 * @return true if the key changed; the owner must then re-index the node
+	 */
+	public boolean refreshKey() {
+		TabKey nk = computeKey();
+		boolean changed = !nk.equals(key);
+		key = nk;
+		return changed;
+	}
+
+	public boolean isBound() {
+		return editorReference != null;
+	}
+
+	/** Live dirty state of the editor (false while unbound). Not derived from the title. */
+	public boolean isDirty() {
+		IEditorReference er = editorReference;
+		return er != null && er.isDirty();
+	}
+
+	/** OPEN_DIRTY / OPEN_CLEAN while bound, CLOSED_PINNED while unbound. */
+	public TabStatus getStatus() {
+		if (editorReference == null)
+			return TabStatus.CLOSED_PINNED;
+		return TabStatus.compute(true, isDirty(), pinned);
+	}
+
+	/** Description saved with the tab (used when the node has no description of its own). */
+	public String getPersistedDescription() {
+		return persistedDescription == null ? "" : persistedDescription;
+	}
+
+	public void setPersistedDescription(String description) {
+		this.persistedDescription = description == null ? "" : description;
+	}
+
+	public String getEditorId() {
+		return editorId;
+	}
+
+	public long getLastAccessTime() {
+		return lastAccessTime;
+	}
+
+	public void setLastAccessTime(long lastAccessTime) {
+		this.lastAccessTime = lastAccessTime;
+	}
+
+	/** Marks the tab as accessed now (call on part activation). */
+	public void touch() {
+		lastAccessTime = System.currentTimeMillis();
+	}
+
+	/**
+	 * Last modification time of the underlying file, or null if unknown (not a
+	 * file, missing, or timestamp 0 / IResource.NULL_STAMP).
+	 */
+	public Long getModificationTime() {
+		try {
+			IEditorInput in = null;
+			if (editorReference != null)
+				in = editorReference.getEditorInput();
+			else
+				in = closedInput;
+			if (in instanceof IFileEditorInput) {
+				return stamp(((IFileEditorInput) in).getFile().getLocalTimeStamp());
+			}
+			if (in instanceof IURIEditorInput) {
+				return stamp(new File(((IURIEditorInput) in).getURI()).lastModified());
+			}
+			String p = super.getPath();
+			if (p != null && !p.isEmpty()) {
+				IFile wf = findWorkspaceFile();
+				if (wf != null)
+					return stamp(wf.getLocalTimeStamp());
+				File f = resolveLocalFile();
+				if (f != null)
+					return stamp(f.lastModified());
+			}
+		} catch (Exception e) {
+			// unknown
+		}
+		return null;
+	}
+
+	private static Long stamp(long t) {
+		return t <= 0L || t == IResource.NULL_STAMP ? null : Long.valueOf(t);
+	}
+
+	/** SWT free view of this tab for sorting. */
+	public TabEntry toEntry() {
+		return new TabEntry(stripStar(getTitle()), getKey(), getID().toString(), lastAccessTime,
+				getModificationTime(), getSortIndex() == null ? 0 : getSortIndex().intValue());
+	}
+
+	/**
+	 * Attaches this (unbound) node to a newly opened editor.
+	 *
+	 * @throws SplittedEditorTabNotAllowedException (node is left unbound)
+	 */
+	public void bind(IEditorReference er) {
+		if (er == null)
+			throw new IllegalArgumentException("editor reference must not be null");
+		if (editorReference == er)
+			return;
+		if (editorReference != null)
+			unbind();
+		editorReference = er;
+		try {
+			er.addPropertyListener(this);
+			editorId = er.getId();
+			setImage(er.getTitleImage());
+			setProjectAndPath(er);
+			setOriginalTitle(er.getTitle());
+			setSplitOfEdior(er);
+			addUIParts();
+			closedInput = null;
+		} catch (RuntimeException e) {
+			unbind();
+			throw e;
+		}
+	}
+
+	/**
+	 * Detaches the node from its editor (the editor was closed but the tab is
+	 * pinned). Removes the property listener and drops the stale reference; keeps
+	 * the closed memento so the tab can be restored.
+	 */
+	public void unbind() {
+		IEditorReference er = editorReference;
+		if (er == null)
+			return;
+		try {
+			closedInput = er.getEditorInput();
+		} catch (Exception e) {
+			// input not available any more
+		}
+		try {
+			er.removePropertyListener(this);
+		} catch (Exception e) {
+			// part reference already disposed
+		}
+		editorReference = null;
 	}
 
 	/**
@@ -70,6 +361,8 @@ public class TabNode extends TreeNode implements IPropertyListener, Comparable<T
 	 * Others actions.
 	 */
 	private void addUIParts() {
+		if (editorReference == null)
+			return;
 		try {
 			editorPart = editorReference.getEditor(false).getSite().getService(MPart.class);
 			parentContainer = editorPart.getParent();
@@ -211,7 +504,7 @@ public class TabNode extends TreeNode implements IPropertyListener, Comparable<T
 
 	@Override
 	public String getPath() {
-		if (super.getPath() == "") {
+		if ("".equals(super.getPath()) && editorReference != null) {
 			try {
 				setProjectAndPathForIFileEditorInput(editorReference.getEditorInput());
 			} catch (PartInitException e) {
@@ -234,6 +527,11 @@ public class TabNode extends TreeNode implements IPropertyListener, Comparable<T
 	}
 
 	public boolean isClosed() {
+		if (editorReference == null)
+			return true;
+		if (PlatformUI.getWorkbench().getActiveWorkbenchWindow() == null
+				|| PlatformUI.getWorkbench().getActiveWorkbenchWindow().getActivePage() == null)
+			return false;
 		IEditorReference[] editorReferences = PlatformUI.getWorkbench().getActiveWorkbenchWindow().getActivePage()
 				.getEditorReferences();
 		for (int i = 0; i < editorReferences.length; i++) {
@@ -268,7 +566,11 @@ public class TabNode extends TreeNode implements IPropertyListener, Comparable<T
 
 	@Override
 	public void open() {
-		IWorkbenchPart part = getEditorReference().getPart(true);
+		if (editorReference == null) {
+			openUnbound();
+			return;
+		}
+		IWorkbenchPart part = editorReference.getPart(true);
 
 		if (part != null) {
 			try {
@@ -291,6 +593,93 @@ public class TabNode extends TreeNode implements IPropertyListener, Comparable<T
 		}
 	}
 
+	private IFile findWorkspaceFile() {
+		String p = super.getPath();
+		if (p == null || p.isEmpty() || getProjectName().isEmpty() || !p.startsWith("/"))
+			return null;
+		IResource r = ResourcesPlugin.getWorkspace().getRoot().findMember(new Path(p));
+		return r instanceof IFile ? (IFile) r : null;
+	}
+
+	/**
+	 * Local file of this tab for "copy path" / "open containing folder", also
+	 * for an unbound (closed pinned) tab, or null if it has none (virtual
+	 * resource, not a file, unknown).
+	 */
+	public File getLocalFile() {
+		try {
+			IEditorInput in = editorReference != null ? editorReference.getEditorInput() : closedInput;
+			if (in instanceof IFileEditorInput) {
+				IFile f = ((IFileEditorInput) in).getFile();
+				return f.isVirtual() || f.getLocation() == null ? null : f.getLocation().toFile();
+			}
+			if (in instanceof IURIEditorInput) {
+				return new File(((IURIEditorInput) in).getURI());
+			}
+			IFile wf = findWorkspaceFile();
+			if (wf != null)
+				return wf.isVirtual() || wf.getLocation() == null ? null : wf.getLocation().toFile();
+			return resolveLocalFile();
+		} catch (Exception e) {
+			return null;
+		}
+	}
+
+	private File resolveLocalFile() {
+		String p = super.getPath();
+		if (p == null || p.isEmpty() || !getProjectName().isEmpty())
+			return null;
+		return new File(p);
+	}
+
+	/**
+	 * Reopens the editor of an unbound (closed pinned) node. Workspace files are
+	 * opened with IDE.openEditor(page, file, editorId), file system files with
+	 * IDE.openEditor(page, uri, editorId, true). If that is impossible the
+	 * editor input saved at close time is reopened together with the closed
+	 * memento. Editors of other kinds (e.g. ABAP object editors) are best effort:
+	 * if nothing works a warning is logged and the node stays closed.
+	 * <p>
+	 * When the editor opens, the part listener rebinds this node (by TabKey).
+	 */
+	private void openUnbound() {
+		IWorkbenchPage page = null;
+		try {
+			page = PlatformUI.getWorkbench().getActiveWorkbenchWindow().getActivePage();
+		} catch (Exception e) {
+			// no window
+		}
+		if (page == null) {
+			log("Cannot reopen tab '" + getTitle() + "': no active page", null);
+			return;
+		}
+		try {
+			IFile file = findWorkspaceFile();
+			if (file != null && file.exists()) {
+				IDE.openEditor(page, file, editorId);
+				return;
+			}
+			File f = resolveLocalFile();
+			if (f != null && f.isFile()) {
+				IDE.openEditor(page, f.toURI(), editorId, true);
+				return;
+			}
+		} catch (Exception e) {
+			log("Reopening tab '" + getTitle() + "' by file failed, trying closed editor state", e);
+		}
+		try {
+			if (closedInput != null) {
+				page.openEditors(new IEditorInput[] { closedInput }, new String[] { editorId }, closedMementos,
+						IWorkbenchPage.MATCH_INPUT, 0);
+				return;
+			}
+		} catch (Exception e) {
+			log("Reopening tab '" + getTitle() + "' from closed state failed", e);
+			return;
+		}
+		log("Cannot reopen tab '" + getTitle() + "' (editor " + editorId + "): input not available", null);
+	}
+
 	private void addToOldUIPart() {
 
 		if (parentContainer != null && editorPart != null && !parentContainer.getChildren().contains(editorPart)
@@ -309,60 +698,59 @@ public class TabNode extends TreeNode implements IPropertyListener, Comparable<T
 
 	@Override
 	public void propertyChanged(Object source, int propId) {
-		updateTitleAtChange(source, propId);
-		updateTilteWhenDirty(source, propId);
-	}
-
-	private void updateTilteWhenDirty(Object source, int propId) {
-		if (propId == IWorkbenchPartConstants.PROP_DIRTY) {
-			IWorkbenchPart part = (IWorkbenchPart) source;
-			if (part instanceof IEditorPart) {
-				if (getEditorReference().isDirty()) {
-					setOriginalTitle("*" + part.getTitle());
-					if (!getManualTitle().equals("") && !getManualTitle().substring(0, 1).equals("*"))
-						setManualTitle("*" + getManualTitle());
-				} else {
-					setOriginalTitle(part.getTitle());
-
-					if (getManualTitle().length() > 0 && getManualTitle().substring(0, 1).equals("*"))
-						setManualTitle(getManualTitle().substring(1));
-
-				}
-				TreeContentProvider.refreshTree();
-			}
-
-		}
-	}
-
-	private void updateTitleAtChange(Object source, int propId) {
+		if (editorReference == null)
+			return; // unbound: stale event of a closed editor
+		if (source instanceof IWorkbenchPart && !(source instanceof IEditorPart))
+			return;
 		if (propId == IWorkbenchPartConstants.PROP_TITLE) {
-			IWorkbenchPart part = (IWorkbenchPart) source;
-			if (part instanceof IEditorPart) {
-				getEditorReference().getTitleToolTip();
-				if (getEditorReference().isDirty()) {
-					setOriginalTitle("*" + part.getTitle());
-					if (!getManualTitle().equals("") && !getManualTitle().substring(0, 1).equals("*"))
-						setManualTitle("*" + getManualTitle());
-				} else {
-					setOriginalTitle(part.getTitle());
-					if (getManualTitle().length() > 0 && getManualTitle().substring(0, 1).equals("*"))
-						setManualTitle(getManualTitle().substring(1));
-
-				}
-
-				Display.getCurrent().asyncExec(() -> {
-					try {
-						Thread.sleep(200);
-						setImage(getEditorReference().getTitleImage());
-						TreeContentProvider.refreshTree();
-					} catch (Exception e) {
-						e.printStackTrace();
-					}
-				});
-
-			}
-
+			updateTitleAtChange(source);
+		} else if (propId == IWorkbenchPartConstants.PROP_DIRTY) {
+			updateTilteWhenDirty(source);
 		}
+	}
+
+	private String currentTitle(Object source) {
+		if (source instanceof IWorkbenchPart)
+			return ((IWorkbenchPart) source).getTitle();
+		IEditorReference er = editorReference;
+		return er == null ? "" : er.getTitle();
+	}
+
+	/** Re-applies the "*" dirty marker to the titles according to the live dirty state. */
+	private void applyDirtyMarker(String partTitle) {
+		if (isDirty()) {
+			setOriginalTitle("*" + partTitle);
+			if (!getManualTitle().equals("") && !getManualTitle().substring(0, 1).equals("*"))
+				setManualTitle("*" + getManualTitle());
+		} else {
+			setOriginalTitle(partTitle);
+			if (getManualTitle().length() > 0 && getManualTitle().substring(0, 1).equals("*"))
+				setManualTitle(getManualTitle().substring(1));
+		}
+	}
+
+	private void updateTilteWhenDirty(Object source) {
+		applyDirtyMarker(currentTitle(source));
+		// localized update (status icon + title), no full rebuild
+		TreeContentProvider.nodeDirtyStateChanged(this);
+	}
+
+	private void updateTitleAtChange(Object source) {
+		applyDirtyMarker(currentTitle(source));
+		final Display display = Display.getDefault();
+		if (display == null || display.isDisposed())
+			return;
+		// the title image is updated a moment later by the editor; wait without blocking the UI
+		display.asyncExec(() -> display.timerExec(200, () -> {
+			try {
+				IEditorReference er = editorReference;
+				if (er != null)
+					setImage(er.getTitleImage());
+				TreeContentProvider.nodeTitleChanged(this);
+			} catch (Exception e) {
+				e.printStackTrace();
+			}
+		}));
 	}
 
 	@Override
@@ -372,15 +760,29 @@ public class TabNode extends TreeNode implements IPropertyListener, Comparable<T
 
 	@Override
 	public void pin() {
+		boolean changed = !pinned;
 		pinned = true;
+		if (changed)
+			requestSave();
 	}
 
 	@Override
 	public void unpin() {
+		boolean changed = pinned;
 		pinned = false;
+		if (changed)
+			requestSave();
+	}
+
+	private static void requestSave() {
+		NodesFactory nf = TreeContentProvider.getNodesFactory();
+		if (nf != null)
+			nf.requestSave();
 	}
 
 	public void updateFromEditorReferenece() {
+		if (editorReference == null)
+			return;
 		setOriginalTitle(editorReference.getTitle());
 		setImage(editorReference.getTitleImage());
 		setProjectAndPath(editorReference);
@@ -430,8 +832,10 @@ public class TabNode extends TreeNode implements IPropertyListener, Comparable<T
 	}
 
 	public void setOriginalTitle(String originalTitle) {
-		if (editorReference.isDirty() && originalTitle.length() > 0 && !originalTitle.substring(0, 1).equals("*")) {
-			originalTitle = "*" + originalTitle;
+		if (originalTitle == null)
+			originalTitle = "";
+		if (isDirty() && originalTitle.length() > 0 && !originalTitle.startsWith("*")) {
+			this.originalTitle = "*" + originalTitle;
 		} else {
 			this.originalTitle = originalTitle;
 		}
@@ -505,11 +909,15 @@ public class TabNode extends TreeNode implements IPropertyListener, Comparable<T
 	}
 
 	public void atClose(IWorkbenchPartReference partRef) {
+		if (editorReference == null)
+			return;
 		addUIParts();
 		addClosedMemento(partRef);
 	}
 
 	private void addClosedMemento(IWorkbenchPartReference partRef) {
+		if (editorReference == null)
+			return;
 		IEditorReference[] editors = { editorReference };
 		IMemento[] memento = partRef.getPage().getEditorState(editors, true);
 		SetClosedMementos(memento);

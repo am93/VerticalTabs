@@ -47,7 +47,7 @@ public class TreePatternFilter extends PatternFilter implements ModifyListener, 
 					return isMatch;
 			}
 			if (preferenceStore.getBoolean(PreferenceConstants.SHOW_ONLY_DIRTY_EDITORS)
-					&& leaf.getEditorReference().isDirty()
+					&& leaf.isDirty()
 					|| !preferenceStore.getBoolean(PreferenceConstants.SHOW_ONLY_DIRTY_EDITORS)) {
 				isMatch = true;
 			} else {

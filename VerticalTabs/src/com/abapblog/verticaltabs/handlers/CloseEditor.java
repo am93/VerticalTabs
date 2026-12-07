@@ -9,18 +9,24 @@ import com.abapblog.verticaltabs.tree.TreeContentProvider;
 
 public final class CloseEditor {
 
-	public static void closeEditor(IEditorReference editorReference) {
+	/** @return false if the user cancelled (e.g. the save prompt); the tab is then left untouched */
+	public static boolean closeEditor(IEditorReference editorReference) {
 		IWorkbenchWindow workbenchWindow = PlatformUI.getWorkbench().getActiveWorkbenchWindow();
 		IWorkbenchPage page = workbenchWindow.getActivePage();
-		page.closeEditors(new IEditorReference[] { editorReference }, true);
-		TreeContentProvider.removeClosedTab(editorReference);
+		boolean closed = page.closeEditors(new IEditorReference[] { editorReference }, true);
+		if (closed)
+			TreeContentProvider.removeClosedTab(editorReference);
+		return closed;
 	}
 
-	public static void closeEditors(IEditorReference[] editorReferences) {
+	/** @return false if the user cancelled; nothing is removed from the tree then */
+	public static boolean closeEditors(IEditorReference[] editorReferences) {
 		IWorkbenchWindow workbenchWindow = PlatformUI.getWorkbench().getActiveWorkbenchWindow();
 		IWorkbenchPage page = workbenchWindow.getActivePage();
-		page.closeEditors(editorReferences, true);
-		TreeContentProvider.removeClosedTabs();
+		boolean closed = page.closeEditors(editorReferences, true);
+		if (closed)
+			TreeContentProvider.removeClosedTabs();
+		return closed;
 	}
 
 }

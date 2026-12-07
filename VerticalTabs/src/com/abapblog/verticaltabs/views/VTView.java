@@ -38,6 +38,7 @@ import com.abapblog.verticaltabs.tree.labelproviders.TreeNameCellLabelProvider;
 import com.abapblog.verticaltabs.tree.labelproviders.TreePathCellLabelProvider;
 import com.abapblog.verticaltabs.tree.labelproviders.TreePinCellLabelProvider;
 import com.abapblog.verticaltabs.tree.labelproviders.TreeProjectCellLabelProvider;
+import com.abapblog.verticaltabs.tree.labelproviders.TreeStatusCellLabelProvider;
 
 public class VTView extends ViewPart {
 	private static VTFilteredTree filteredTree;
@@ -154,6 +155,7 @@ public class VTView extends ViewPart {
 		createColumnName(Columns.getBySequence(2), viewer);
 		createColumnName(Columns.getBySequence(3), viewer);
 		createColumnName(Columns.getBySequence(4), viewer);
+		createColumnName(Columns.getBySequence(5), viewer);
 	}
 
 	private void createColumnName(Columns column, TreeViewer viewer) {
@@ -173,6 +175,9 @@ public class VTView extends ViewPart {
 		case PATH:
 			createPathColumn(viewer);
 			break;
+		case STATUS:
+			createStatusColumn(viewer);
+			break;
 		}
 	}
 
@@ -188,6 +193,8 @@ public class VTView extends ViewPart {
 			return preferenceStore.getInt(PreferenceConstants.COLUMN_WIDTH_PROJECT);
 		case PATH:
 			return preferenceStore.getInt(PreferenceConstants.COLUMN_WIDTH_PATH);
+		case STATUS:
+			return preferenceStore.getInt(PreferenceConstants.COLUMN_WIDTH_STATUS);
 		}
 		return 40;
 	}
@@ -199,6 +206,16 @@ public class VTView extends ViewPart {
 		closeColumn.getColumn().setText(Columns.CLOSE.getColumnHeaderText());
 		closeColumn.setLabelProvider(new TreeCloseCellLabelProvider());
 		closeColumn.getColumn().addControlListener(columnListener);
+	}
+
+	private void createStatusColumn(TreeViewer viewer) {
+		TreeViewerColumn statusColumn = new TreeViewerColumn(viewer, SWT.NONE);
+		statusColumn.getColumn().setWidth(getColumnWidth(Columns.STATUS));
+		statusColumn.getColumn().setResizable(false);
+		statusColumn.getColumn().setText(Columns.STATUS.getColumnHeaderText());
+		statusColumn.getColumn().setToolTipText("Status: open, unsaved changes, or closed (pinned)");
+		statusColumn.setLabelProvider(new TreeStatusCellLabelProvider());
+		statusColumn.getColumn().addControlListener(columnListener);
 	}
 
 	private void createPathColumn(TreeViewer viewer) {
@@ -305,6 +322,11 @@ public class VTView extends ViewPart {
 			showColumn(Columns.PROJECT);
 		} else {
 			hideColumn(Columns.PROJECT);
+		}
+		if (preferenceStore.getString(PreferenceConstants.COLUMN_VISIBILITY_STATUS).equals(Columns.VISIBLE)) {
+			showColumn(Columns.STATUS);
+		} else {
+			hideColumn(Columns.STATUS);
 		}
 		try {
 			TreeContentProvider tcp = (TreeContentProvider) VTView.getTreeViewer().getContentProvider();

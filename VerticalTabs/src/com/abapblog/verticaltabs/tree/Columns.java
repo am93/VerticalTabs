@@ -8,7 +8,7 @@ import com.abapblog.verticaltabs.Activator;
 import com.abapblog.verticaltabs.preferences.PreferenceConstants;
 
 public enum Columns {
-	PIN, NAME, CLOSE, PROJECT, PATH;
+	PIN, NAME, CLOSE, PROJECT, PATH, STATUS;
 
 	public static final String VISIBLE = "VISIBLE";
 	public static final String HIDDEN = "HIDDEN";
@@ -30,6 +30,7 @@ public enum Columns {
 		defaultColumnSequence.put(PIN, store.getDefaultInt(PreferenceConstants.COLUMN_INDEX_PIN));
 		defaultColumnSequence.put(PROJECT, store.getDefaultInt(PreferenceConstants.COLUMN_INDEX_PROJECT));
 		defaultColumnSequence.put(PATH, store.getDefaultInt(PreferenceConstants.COLUMN_INDEX_PATH));
+		defaultColumnSequence.put(STATUS, store.getDefaultInt(PreferenceConstants.COLUMN_INDEX_STATUS));
 	}
 
 	private static void setColumnsTableViewerSequence() {
@@ -61,6 +62,7 @@ public enum Columns {
 		columnSequence.put(PIN, store.getInt(PreferenceConstants.COLUMN_INDEX_PIN));
 		columnSequence.put(PROJECT, store.getInt(PreferenceConstants.COLUMN_INDEX_PROJECT));
 		columnSequence.put(PATH, store.getInt(PreferenceConstants.COLUMN_INDEX_PATH));
+		columnSequence.put(STATUS, store.getInt(PreferenceConstants.COLUMN_INDEX_STATUS));
 	}
 
 	public static void resetSequenceToDefault() {
@@ -79,6 +81,8 @@ public enum Columns {
 			return store.getString(PreferenceConstants.COLUMN_VISIBILITY_PIN).equals(Columns.VISIBLE);
 		case PROJECT:
 			return store.getString(PreferenceConstants.COLUMN_VISIBILITY_PROJECT).equals(Columns.VISIBLE);
+		case STATUS:
+			return store.getString(PreferenceConstants.COLUMN_VISIBILITY_STATUS).equals(Columns.VISIBLE);
 		default:
 			return false;
 
@@ -97,6 +101,8 @@ public enum Columns {
 			return "Pin";
 		case PROJECT:
 			return "Project";
+		case STATUS:
+			return "Status";
 		default:
 			return "";
 		}
@@ -118,6 +124,9 @@ public enum Columns {
 			break;
 		case PROJECT:
 			store.setValue(PreferenceConstants.COLUMN_INDEX_PROJECT, i);
+			break;
+		case STATUS:
+			store.setValue(PreferenceConstants.COLUMN_INDEX_STATUS, i);
 			break;
 		}
 		columnTableViewerSequence.remove(this);
@@ -156,13 +165,16 @@ public enum Columns {
 		case PROJECT:
 			store.setValue(PreferenceConstants.COLUMN_VISIBILITY_PROJECT, visibilityState);
 			break;
+		case STATUS:
+			store.setValue(PreferenceConstants.COLUMN_VISIBILITY_STATUS, visibilityState);
+			break;
 
 		}
 
 	}
 
 	public static int[] getSortOrderForTreeViewer() {
-		int[] sortOrder = new int[5];
+		int[] sortOrder = new int[Columns.values().length];
 		for (EnumMap.Entry<Columns, Integer> entry : columnTableViewerSequence.entrySet()) {
 			sortOrder[entry.getValue()] = getInteger(entry.getKey());
 		}

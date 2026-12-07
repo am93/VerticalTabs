@@ -21,9 +21,51 @@ What is working:
 - Pin tab - even if editor is closed the tab will not disappear from the view and on press the editor will be re-opened
 - saving sorting at close of eclipse
 - grouping like in Edge cards and restoring groups at startup
+- custom project-scoped groups (New Group..., rename, delete, Move to Group, empty groups persist)
+- per-group sorting: Name, Access time, Modification time, Manual
+- Status column (dirty / open / closed pinned)
 - renaming of groups and tabs
 - filtering by text, dirty state or linked project
 
+## Custom groups
+
+- **Create:** context menu > *New Group...* (on a tab, project or group). The group is scoped to the project of the selected tab; you are offered to move the selected tabs of that project into it.
+- **Rename:** F2, inline edit or *Rename*. **Delete:** *Delete Group* (asks for confirmation; the tabs are kept and become ungrouped).
+- **Assign tabs:** drag & drop, context menu > *Move to Group* > group name / *New Group...*, and *Move to Group* > *Remove from Group*.
+- **Project scope:** a tab can only join groups of its own project. Editors without a project (e.g. external files) use groups that have no project. Groups created by older versions are "legacy": they stay unscoped, accept any tab and are removed when they become empty.
+- Group names are unique per project, case-insensitively. Groups you create are never removed automatically, even when empty, and are persisted across restarts.
+
+## Pinned tabs and tab status
+
+- A pinned tab stays in the list when its editor is closed (shown as closed); clicking it re-opens the editor (best effort for non-file editors such as ABAP / SAP GUI). Unpinned tabs disappear when their editor closes.
+- **Behaviour change:** closed unpinned tabs are no longer remembered across sessions; only open and pinned tabs are restored.
+- The **Status** column (visible by default, rightmost; can be hidden in the preferences) shows:
+
+| Icon | Meaning | Tooltip |
+|---|---|---|
+| amber square with pencil | editor open, unsaved changes | `Open, unsaved changes` |
+| green circle with check | editor open, saved | `Open` |
+| grey pushpin | closed, pinned | `Closed (pinned) - double click to reopen` |
+
+## Sorting inside a group
+
+Context menu on a group > *Sort Group By*:
+
+- **Name** (default) - case-insensitive, ascending
+- **Access time** - most recently activated editor first (updated when the editor is activated; persisted)
+- **Modification time** - the file's local timestamp, most recent first, tabs with unknown time last
+- **Manual (drag & drop)**
+
+Ties are broken deterministically (name, key, id). The global sort modes (manual, project, name, editor ID) are unchanged.
+Limitations: the modification time is unknown for editors that are not backed by a file; it is re-read on save/activation and there is no live file-system watcher.
+
+## Requirements and building
+
+Java 17 is the maximum supported (bundle execution environment `JavaSE-17`, class files major 61). See [BUILD.md](BUILD.md) for building, running tests and installing a local build.
+
+## Known limitations
+
+Nothing here was verified in a live Eclipse workbench: the unit tests cover the model/persistence logic only (no UI tests). The ABAP bundle is not built by default and was not compiled.
 
 <h1>Vertical Tabs plugin update Site</h1>
 <p>Please use this link https://fidley.github.io/VerticalTabs/ to install it manually in Eclipse</p>

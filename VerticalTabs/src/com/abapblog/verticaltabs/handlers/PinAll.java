@@ -35,8 +35,8 @@ public class PinAll implements IHandler {
 			if (selectedNode instanceof GroupNode || selectedNode instanceof ProjectNode) {
 				ITreeNode tn = (ITreeNode) selectedNode;
 				for (ITreeNode child : tn.getChildren()) {
-					TabNode tabNode = (TabNode) child;
-					tabNode.pin();
+					if (child instanceof TabNode)
+						((TabNode) child).pin(); // bound or closed (unbound) alike
 				}
 
 			}

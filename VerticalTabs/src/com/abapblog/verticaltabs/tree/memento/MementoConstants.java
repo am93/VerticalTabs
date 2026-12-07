@@ -33,9 +33,20 @@ public abstract class MementoConstants {
 		public static final String NodeSortIndex = "SortIndex";
 		public static final String NodeEditorId = "EditorID";
 		public static final String NodeExpanded = "Expanded";
+		/** @deprecated duplicate of NodeExpanded, kept for file compatibility; do not use. */
+		@Deprecated
 		public static final String NodeID = "Expanded";
 		public static final String NodePinned = "Pinned";
 		public static final String NodeDescription = "ObjectDescription";
+		// Added with format version 1 (all optional when reading)
+		public static final String FormatVersion = "FormatVersion";
+		public static final String NodeProjectScope = "ProjectScope";
+		public static final String NodeSortMode = "SortMode";
+		public static final String NodeUserCreated = "UserCreated";
+		public static final String NodeAcceptsAnyProject = "AcceptsAnyProject";
+		public static final String NodeLastAccess = "LastAccess";
+		public static final String NodeClosedPinned = "ClosedPinned";
+		public static final String NodeKeyInstance = "KeyInstance";
 	}
 
 }

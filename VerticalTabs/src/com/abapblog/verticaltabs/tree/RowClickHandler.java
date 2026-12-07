@@ -53,7 +53,7 @@ public class RowClickHandler {
 					};
 
 					Boolean handled = (Boolean) SafeRunner.run(runnable);
-					if (handled)
+					if (Boolean.TRUE.equals(handled))
 						return;
 				}
 			}
@@ -66,7 +66,10 @@ public class RowClickHandler {
 			return;
 		}
 
-		switch (Columns.fromInteger(columnIndex)) {
+		Columns column = Columns.fromInteger(columnIndex);
+		if (column == null)
+			return;
+		switch (column) {
 		case NAME:
 			if (e.count < 2
 					&& store.getString(PreferenceConstants.TAB_NAVIGATION).equals(TabNavigation.AT_DOUBLE_CLICK.name()))
@@ -80,16 +83,28 @@ public class RowClickHandler {
 			if (treeNode.isPinable()) {
 				if (treeNode.isPinned()) {
 					treeNode.unpin();
+					if (treeNode instanceof TabNode && !((TabNode) treeNode).isBound()) {
+						// a closed tab that is not pinned any more has no reason to stay in the list
+						removeUnboundTab((TabNode) treeNode);
+						TreeContentProvider.refreshTree();
+						break;
+					}
 				} else {
 					treeNode.pin();
 				}
+				TreeContentProvider.updateNode(treeNode);
+			} else {
+				TreeContentProvider.refreshTree();
 			}
-			TreeContentProvider.refreshTree();
 			break;
 		case CLOSE:
 			if (treeNode instanceof TabNode) {
 				TabNode tabNode = (TabNode) treeNode;
-				if (tabNode.getSplitTag().equals("")) {
+				if (!tabNode.isBound()) {
+					// closed pinned tab: "close" means unpin and drop it from the list
+					removeUnboundTab(tabNode);
+					TreeContentProvider.refreshTree();
+				} else if (tabNode.getSplitTag().equals("")) {
 					CloseEditor.closeEditor(tabNode.getEditorReference());
 					TreeContentProvider.refreshTree();
 				} else {
@@ -100,11 +115,21 @@ public class RowClickHandler {
 				}
 
 			}
-
+			break;
+		default:
+			break;
 		}
 	}
 
+	private static void removeUnboundTab(TabNode tabNode) {
+		tabNode.unpin();
+		if (TreeContentProvider.getNodesFactory() != null)
+			TreeContentProvider.getNodesFactory().removeTabNode(tabNode);
+	}
+
 	private void closeSplittedEditor(TabNode tabNode) {
+		if (tabNode.getEditorReference() == null)
+			return;
 		if (tabNode.getEditorReference().getPart(false) instanceof IEditorPart) {
 			IEditorPart ep = (IEditorPart) tabNode.getEditorReference().getPart(true);
 			MPart editorPart = ep.getSite().getService(MPart.class);

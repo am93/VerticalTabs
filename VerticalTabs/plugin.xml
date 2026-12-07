@@ -163,6 +163,42 @@
             </visibleWhen>
          </command>
          <command
+               commandId="com.abapblog.verticaltabs.commands.newGroup"
+               icon="icons/folder_open.gif"
+               label="New Group..."
+               style="push"
+               tooltip="Create a group for the project of the selected tab">
+         </command>
+         <dynamic
+               class="com.abapblog.verticaltabs.handlers.MoveToGroupMenu"
+               id="com.abapblog.verticaltabs.commands.moveToGroupDynamic">
+         </dynamic>
+         <dynamic
+               class="com.abapblog.verticaltabs.handlers.SortGroupMenu"
+               id="com.abapblog.verticaltabs.commands.sortGroupDynamic">
+         </dynamic>
+         <command
+               commandId="com.abapblog.verticaltabs.commands.deleteGroup"
+               label="Delete Group"
+               style="push"
+               tooltip="Delete the group, its tabs are kept">
+            <visibleWhen>
+               <with
+                     variable="activeMenuSelection">
+                  <count
+                        value="+">
+                  </count>
+                  <iterate
+                        ifEmpty="false"
+                        operator="and">
+                     <instanceof
+                           value="com.abapblog.verticaltabs.tree.nodes.GroupNode">
+                     </instanceof>
+                  </iterate>
+               </with>
+            </visibleWhen>
+         </command>
+         <command
                commandId="com.abapblog.verticaltabs.commands.PinAll"
                icon="icons/pin_view.png"
                label="Pin All"
@@ -308,6 +344,7 @@
                label="Copy path"
                style="push">
             <visibleWhen>
+            <and>
             <test
             	 property="com.abapblog.verticaltabs.propertyTester.IsVirtualElement"
             	 value="true">
@@ -327,6 +364,7 @@
                      </or>
                   </iterate>
                </with>
+            </and>
             </visibleWhen>
          </command>
          <command
@@ -334,6 +372,7 @@
                label="Open containing folder"
                style="push">
             <visibleWhen>
+            <and>
             <test
             	 property="com.abapblog.verticaltabs.propertyTester.IsVirtualElement"
             	 value="true">
@@ -353,12 +392,23 @@
                      </or>
                   </iterate>
                </with>
+            </and>
             </visibleWhen>
          </command>
       </menuContribution>
       <menuContribution
             allPopups="false"
             locationURI="menu:com.abapblog.verticaltabs.view">
+         <command
+               commandId="com.abapblog.verticaltabs.commands.newGroup"
+               icon="icons/folder_open.gif"
+               label="New Group..."
+               style="push">
+         </command>
+         <separator
+               name="groupSeparator"
+               visible="true">
+         </separator>
          <command
                commandId="com.abapblog.verticaltabs.commands.openPreferences"
                icon="icons/preferences.png"
@@ -436,6 +486,20 @@
             defaultHandler="com.abapblog.verticaltabs.handlers.ExpandAll"
             id="com.abapblog.verticaltabs.commands.expandAll"
             name="Expand All">
+      </command>
+      <command
+            category="com.abapblog.verticaltabs.commands.category"
+            defaultHandler="com.abapblog.verticaltabs.handlers.NewGroup"
+            description="Create a group for the project of the selected tab"
+            id="com.abapblog.verticaltabs.commands.newGroup"
+            name="New Group...">
+      </command>
+      <command
+            category="com.abapblog.verticaltabs.commands.category"
+            defaultHandler="com.abapblog.verticaltabs.handlers.DeleteGroup"
+            description="Delete the selected group, its tabs are kept"
+            id="com.abapblog.verticaltabs.commands.deleteGroup"
+            name="Delete Group">
       </command>
       <command
             category="com.abapblog.verticaltabs.commands.category"

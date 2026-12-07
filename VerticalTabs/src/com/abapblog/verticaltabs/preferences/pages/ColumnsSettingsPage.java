@@ -252,7 +252,7 @@ public class ColumnsSettingsPage extends PreferencePage implements IWorkbenchPre
 
 	private void moveItemsToDefaultSequence() {
 		int[] defaultSequence = Columns.getSortOrderForTreeViewer();
-		for (int z = 0; z < 5; z++) {
+		for (int z = 0; z < tableItems.length; z++) {
 			TableItem[] tempItems = tableItems.clone();
 			for (int i = 0; i < tempItems.length; i++) {
 				Columns currentColumn = (Columns) tempItems[i].getData(COLUMN);
@@ -268,7 +268,7 @@ public class ColumnsSettingsPage extends PreferencePage implements IWorkbenchPre
 			}
 		}
 
-		for (int i = 0; i < tableItems.length - 1; i++) {
+		for (int i = 0; i < tableItems.length; i++) {
 			Button b = (Button) tableItems[i].getData(VISIBLE);
 			b.setSelection(true);
 		}
@@ -285,6 +285,12 @@ public class ColumnsSettingsPage extends PreferencePage implements IWorkbenchPre
 				store.getDefaultInt(PreferenceConstants.COLUMN_WIDTH_NAME));
 		store.setValue(PreferenceConstants.COLUMN_WIDTH_PATH,
 				store.getDefaultInt(PreferenceConstants.COLUMN_WIDTH_PATH));
+		store.setValue(PreferenceConstants.COLUMN_WIDTH_STATUS,
+				store.getDefaultInt(PreferenceConstants.COLUMN_WIDTH_STATUS));
+		store.setValue(PreferenceConstants.COLUMN_VISIBILITY_STATUS,
+				store.getDefaultString(PreferenceConstants.COLUMN_VISIBILITY_STATUS));
+		store.setValue(PreferenceConstants.COLUMN_INDEX_STATUS,
+				store.getDefaultInt(PreferenceConstants.COLUMN_INDEX_STATUS));
 		store.setValue(PreferenceConstants.COLUMN_VISIBILITY_CLOSE,
 				store.getDefaultString(PreferenceConstants.COLUMN_VISIBILITY_CLOSE));
 		store.setValue(PreferenceConstants.COLUMN_VISIBILITY_PIN,

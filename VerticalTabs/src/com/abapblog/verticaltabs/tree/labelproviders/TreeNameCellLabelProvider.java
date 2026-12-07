@@ -83,6 +83,8 @@ public class TreeNameCellLabelProvider extends StyledCellLabelProvider {
 	public String getToolTipText(Object element) {
 		if (element instanceof TabNode) {
 			TabNode node = (TabNode) element;
+			if (node.getEditorReference() == null)
+				return node.getStatus().tooltip() + (node.getPath().isEmpty() ? "" : "\n" + node.getPath());
 			return node.getEditorReference().getTitleToolTip();
 		}
 		if (element instanceof ITreeNode) {

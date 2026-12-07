@@ -45,9 +45,13 @@ public class PinAndCloseAll implements IHandler {
 			if (selectedNode instanceof GroupNode || selectedNode instanceof ProjectNode) {
 				ITreeNode tn = (ITreeNode) selectedNode;
 				for (ITreeNode child : tn.getChildren()) {
+					if (!(child instanceof TabNode))
+						continue;
 					TabNode tabNode = (TabNode) child;
 					tabNode.pin();
-					editorReferencesToClose.add(tabNode.getEditorReference());
+					// closed (unbound) tabs are only pinned, there is no editor to close
+					if (tabNode.getEditorReference() != null)
+						editorReferencesToClose.add(tabNode.getEditorReference());
 				}
 
 			}

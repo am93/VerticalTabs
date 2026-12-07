@@ -116,7 +116,7 @@ public abstract class TreeNode implements IAdaptable, ITreeNode {
 		for (int i = 0; i < treeNodes.length; i++) {
 			if (treeNodes[i] instanceof TabNode) {
 				TabNode tabNode = (TabNode) treeNodes[i];
-				if (tabNode.getEditorReference().equals(er)) {
+				if (er != null && er.equals(tabNode.getEditorReference())) {
 					return true;
 				}
 			}

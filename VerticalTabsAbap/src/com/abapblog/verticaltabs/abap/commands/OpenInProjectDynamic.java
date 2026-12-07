@@ -87,6 +87,8 @@ public class OpenInProjectDynamic extends ContributionItem {
 								final Object selObj = selIter.next();
 								if (selObj instanceof TabNode) {
 									final TabNode treeObject = (TabNode) selObj;
+									if (treeObject.getEditorReference() == null)
+										continue; // closed pinned tab (unbound)
 									IEditorPart editor = treeObject.getEditorReference().getEditor(true);
 									if (editor instanceof IAdtFormEditor) {
 										IAdtFormEditor formEditor = (IAdtFormEditor) editor;

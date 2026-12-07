@@ -20,7 +20,10 @@ public class ColumnControlListener implements ControlListener {
 			for (int i = 0; i < allColumns.length; i++) {
 				TreeColumn treeColumn = allColumns[i];
 				if (treeColumn.equals(column)) {
-					switch (Columns.fromInteger(i)) {
+					Columns col = Columns.fromInteger(i);
+					if (col == null)
+						continue;
+					switch (col) {
 					case CLOSE:
 						preferenceStore.setValue(PreferenceConstants.COLUMN_WIDTH_CLOSE, column.getWidth());
 						break;
@@ -35,6 +38,9 @@ public class ColumnControlListener implements ControlListener {
 						break;
 					case PATH:
 						preferenceStore.setValue(PreferenceConstants.COLUMN_WIDTH_PATH, column.getWidth());
+						break;
+					case STATUS:
+						preferenceStore.setValue(PreferenceConstants.COLUMN_WIDTH_STATUS, column.getWidth());
 						break;
 					default:
 						break;
