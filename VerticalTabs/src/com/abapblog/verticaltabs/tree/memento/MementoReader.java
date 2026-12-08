@@ -1,40 +1,23 @@
 package com.abapblog.verticaltabs.tree.memento;
 
-import java.io.FileInputStream;
-import java.io.IOException;
-import java.io.InputStreamReader;
-import java.io.StringReader;
-import java.nio.charset.StandardCharsets;
-
 import org.eclipse.ui.IMemento;
-import org.eclipse.ui.WorkbenchException;
 import org.eclipse.ui.XMLMemento;
 import org.eclipse.ui.internal.IWorkbenchConstants;
 
+import com.abapblog.verticaltabs.Activator;
+
 public class MementoReader extends MementoOperations {
 
-	private XMLMemento readMementoFromFile() throws IOException, WorkbenchException {
-		StringBuilder out = new StringBuilder();
-		try (FileInputStream stream = new FileInputStream(getMementoFile());
-				InputStreamReader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
-			char[] buffer = new char[1024];
-			for (int numRead; (numRead = reader.read(buffer, 0, buffer.length)) > 0;) {
-				out.append(buffer, 0, numRead);
-			}
-		}
-		StringReader sr = new StringReader(out.toString());
-		return XMLMemento.createReadRoot(sr);
-	}
-
+	/** The persisted state (falls back to the backup copy); an empty memento if there is none. Failures are logged. */
 	public IMemento loadMemento() {
 		try {
-			return readMementoFromFile();
-		} catch (WorkbenchException | IOException e) {
-			e.printStackTrace();
-			return XMLMemento.createWriteRoot(IWorkbenchConstants.TAG_VIEW_STATE);
-
+			XMLMemento loaded = getStore().load();
+			if (loaded != null)
+				return loaded;
+		} catch (Exception e) {
+			Activator.log("Vertical Tabs: loading the state failed", e);
 		}
-
+		return XMLMemento.createWriteRoot(IWorkbenchConstants.TAG_VIEW_STATE);
 	}
 
 }

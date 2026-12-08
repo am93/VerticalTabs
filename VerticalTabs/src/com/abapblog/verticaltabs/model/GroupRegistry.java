@@ -14,9 +14,9 @@ import java.util.UUID;
  * Rules: a tab belongs to at most one group; a tab may only join a group whose
  * project scope equals the tab's project scope, or a legacy group (not user
  * created, scope "") which accepts any tab; names are unique case-insensitively
- * within one project scope; user created groups survive being empty, legacy
- * groups are pruned with {@link #pruneEmptyLegacyGroups()}. All getters return
- * snapshots.
+ * within one project scope. A group is never removed implicitly (not when it
+ * becomes empty, not when its tabs are closed, not when its project is gone):
+ * only {@link #deleteGroup(String)} removes one. All getters return snapshots.
  */
 public final class GroupRegistry {
 	private final Map<String, GroupModel> groups = new LinkedHashMap<String, GroupModel>();
@@ -40,7 +40,7 @@ public final class GroupRegistry {
 
 	/**
 	 * Creates a legacy group as found in an old-format file: unscoped, MANUAL,
-	 * prunable, and accepting tabs of ANY project (that is how old files behaved).
+	 * and accepting tabs of ANY project (that is how old files behaved).
 	 * No name uniqueness check. New groups must use
 	 * {@link #createDragGroup(String, String, String, int)}.
 	 */
@@ -54,7 +54,8 @@ public final class GroupRegistry {
 	}
 
 	/**
-	 * Creates a drag-created group: not user created (pruned when empty), MANUAL
+	 * Creates a drag-created group: not "user created" (that flag only selects the
+	 * sorting behaviour), but as persistent as any other group; MANUAL
 	 * sorted, but bound to the project scope of the tab it was created for, so it
 	 * never mixes projects. No name uniqueness check.
 	 */
@@ -168,18 +169,6 @@ public final class GroupRegistry {
 			}
 		}
 		return gid;
-	}
-
-	/** Removes empty non user created groups; returns the ids removed. */
-	public List<String> pruneEmptyLegacyGroups() {
-		List<String> removed = new ArrayList<String>();
-		for (GroupModel g : new ArrayList<GroupModel>(groups.values())) {
-			if (g.isLegacy() && g.isEmpty()) {
-				groups.remove(g.getId());
-				removed.add(g.getId());
-			}
-		}
-		return removed;
 	}
 
 	/** Groups of one project scope, ordered by order then name. */

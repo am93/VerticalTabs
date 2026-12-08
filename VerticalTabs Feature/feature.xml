@@ -2,7 +2,7 @@
 <feature
       id="com.abapblog.verticaltabs.feature"
       label="Vertical Tabs Feature"
-      version="0.3.0.qualifier"
+      version="0.3.1.qualifier"
       provider-name="AbapBlog.com"
       plugin="com.abapblog.branding">
 

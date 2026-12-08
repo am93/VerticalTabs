@@ -1,5 +1,7 @@
 package com.abapblog.verticaltabs;
 
+import org.eclipse.core.runtime.IStatus;
+import org.eclipse.core.runtime.Status;
 import org.eclipse.ui.plugin.AbstractUIPlugin;
 import org.osgi.framework.BundleContext;
 
@@ -28,8 +30,30 @@ public class Activator extends AbstractUIPlugin {
 
 	@Override
 	public void stop(BundleContext context) throws Exception {
+		try {
+			// last chance: a delayed save that did not run yet must not be lost with the bundle
+			com.abapblog.verticaltabs.tree.TreeContentProvider.flushPendingState();
+		} catch (Throwable t) {
+			log("Vertical Tabs: saving the state at plug-in stop failed", t);
+		}
 		plugin = null;
 		super.stop(context);
+	}
+
+	/** Writes a message to the plug-in log (the Eclipse error log); falls back to stderr. */
+	public static void log(String message, Throwable cause) {
+		try {
+			Activator a = plugin;
+			if (a != null) {
+				a.getLog().log(new Status(cause == null ? IStatus.WARNING : IStatus.ERROR, PLUGIN_ID, message, cause));
+				return;
+			}
+		} catch (Throwable t) {
+			// fall through to stderr
+		}
+		System.err.println(message);
+		if (cause != null)
+			cause.printStackTrace();
 	}
 
 	/**

@@ -22,6 +22,7 @@ import org.eclipse.ui.PlatformUI;
 
 import com.abapblog.verticaltabs.Activator;
 import com.abapblog.verticaltabs.icons.Icons;
+import com.abapblog.verticaltabs.model.CoalescedSaver;
 import com.abapblog.verticaltabs.model.GroupModel;
 import com.abapblog.verticaltabs.model.GroupRegistry;
 import com.abapblog.verticaltabs.model.GroupSortMode;
@@ -49,25 +50,38 @@ public class NodesFactory {
 	private MementoConverter memento;
 	private final TreeContentProvider contentProvider;
 	private final static IPreferenceStore store = Activator.getDefault().getPreferenceStore();
-	/** False while the persisted state is still being restored: saving then would lose pending tabs. */
-	private volatile boolean persistenceEnabled = false;
-	private final Job saveJob = createSaveJob();
+	/**
+	 * Coalesces save requests (500 ms) and can flush the pending one
+	 * synchronously. Disabled while the persisted state is still being restored:
+	 * saving then would overwrite it with a partial state.
+	 */
+	private final CoalescedSaver saver;
+	private final Job saveJob;
 
 	public NodesFactory(TreeContentProvider contentProvider) {
 		this.contentProvider = contentProvider;
 		memento = new MementoConverter(contentProvider);
+		saveJob = createSaveJob();
+		saver = new CoalescedSaver(this::writeState, new CoalescedSaver.Scheduler() {
+			@Override
+			public void schedule(long delayMillis) {
+				saveJob.schedule(delayMillis);
+			}
+
+			@Override
+			public void cancel() {
+				saveJob.cancel();
+			}
+		}, 500);
 	}
 
 	private Job createSaveJob() {
 		Job job = Job.create("Save Vertical Tabs state", (ICoreRunnable) monitor -> {
 			final Display display = Display.getDefault();
 			if (display == null || display.isDisposed())
-				return;
+				return; // shutdown: the pending save is flushed by dispose()/Activator.stop()
 			// the nodes belong to the UI thread: build and write the state there
-			display.asyncExec(() -> {
-				if (persistenceEnabled)
-					saveNow();
-			});
+			display.asyncExec(() -> saver.flush());
 		});
 		job.setSystem(true);
 		return job;
@@ -75,27 +89,40 @@ public class NodesFactory {
 
 	/** Called once the persisted state is fully restored; saves are ignored before. */
 	public void enablePersistence() {
-		persistenceEnabled = true;
+		saver.enable();
+	}
+
+	public boolean isPersistenceEnabled() {
+		return saver.isEnabled();
 	}
 
 	/**
 	 * Schedules a (coalesced) save of groups, pins and tab state. Safe to call from
 	 * any thread; the state is written on the UI thread shortly after the last
-	 * request, so a crash does not lose user created groups.
+	 * request, or synchronously by {@link #flushPendingSave()} / {@link #dispose()}
+	 * on shutdown, so the last changes are not lost.
 	 */
 	public void requestSave() {
-		if (!persistenceEnabled)
-			return;
-		saveJob.cancel();
-		saveJob.schedule(500);
+		saver.request();
 	}
 
-	/** Writes the state now (UI thread). Never throws. */
+	/** Writes the state now (UI thread). Never throws; failures go to the plug-in log. */
 	public void saveNow() {
+		saver.saveNow();
+	}
+
+	/** Writes the state only if a requested save is still pending (shutdown, plug-in stop). */
+	public void flushPendingSave() {
+		saver.flush();
+	}
+
+	private boolean writeState() {
 		try {
 			new MementoWriter(this, contentProvider).saveState();
-		} catch (Exception e) {
-			e.printStackTrace();
+			return true;
+		} catch (Throwable e) {
+			Activator.log("Vertical Tabs: saving groups and tabs failed", e);
+			return false;
 		}
 	}
 
@@ -138,8 +165,8 @@ public class NodesFactory {
 	}
 
 	/**
-	 * Removes a tab node (bound or unbound) from all structures. User created
-	 * groups are kept even if they become empty; empty legacy groups are pruned.
+	 * Removes a tab node (bound or unbound) from all structures. Groups are kept
+	 * even if they become empty: only {@link #deleteGroup(String)} removes one.
 	 */
 	public void removeTabNode(TabNode tabNode) {
 		if (tabNode == null)
@@ -162,7 +189,6 @@ public class NodesFactory {
 			getGroupNodes().remove(tabNode);
 		}
 		groupRegistry.unassign(idOf(tabNode));
-		pruneEmptyLegacyGroups();
 		if (getSplitTabNodes().containsKey(tabNode))
 			getSplitTabNodes().remove(tabNode);
 
@@ -196,16 +222,6 @@ public class NodesFactory {
 		tabNode.unbind();
 	}
 
-	private void pruneEmptyLegacyGroups() {
-		for (String id : groupRegistry.pruneEmptyLegacyGroups()) {
-			GroupNode gn = groupNodeById.remove(id);
-			if (gn != null) {
-				TreeContentProvider.getManualRoot().removeChild(gn);
-				TreeContentProvider.getExpandedGroups().remove(gn);
-			}
-		}
-	}
-
 	private static String idOf(ITreeNode node) {
 		return node.getID().toString();
 	}
@@ -230,7 +246,6 @@ public class NodesFactory {
 		}
 		getGroupNodes().put(tabNode, groupNode);
 		groupNode.addChild(tabNode);
-		pruneEmptyLegacyGroups();
 		requestSave();
 		return true;
 	}
@@ -243,7 +258,6 @@ public class NodesFactory {
 		groupRegistry.unassign(idOf(tabNode));
 		groupNode.removeChild(tabNode);
 		TreeContentProvider.getManualRoot().addChild(tabNode);
-		pruneEmptyLegacyGroups();
 		requestSave();
 	}
 
@@ -415,16 +429,25 @@ public class NodesFactory {
 				if (tabNode.getParent() == null && !TreeContentProvider.getManualRoot().contains(tabNode))
 					TreeContentProvider.getManualRoot().addChild(tabNode);
 			} catch (Exception e) {
-				e.printStackTrace();
+				Activator.log("Vertical Tabs: cannot restore closed pinned tab " + p.name, e);
 			}
 		}
 	}
 
-	/** Startup: recreates persisted user created groups, also empty ones. */
+	/**
+	 * Startup: recreates every persisted group (user created, drag created and
+	 * legacy ones), also empty ones and those whose project is not open or whose
+	 * editors are closed. Nothing is dropped here.
+	 */
 	public void restoreUserGroups() {
 		for (GroupModel gm : memento.getPersistedGroups()) {
-			if (gm.isUserCreated() && !groupNodeById.containsKey(gm.getId()))
+			if (groupNodeById.containsKey(gm.getId()))
+				continue;
+			try {
 				restoreGroupNode(gm);
+			} catch (Exception e) {
+				Activator.log("Vertical Tabs: cannot restore group " + gm.getName(), e);
+			}
 		}
 	}
 
@@ -571,7 +594,7 @@ public class NodesFactory {
 		return projectNode;
 	}
 
-	/** Legacy drag created group: unscoped, MANUAL sorted, pruned when empty. */
+	/** Drag created group: bound to the project of the tab, MANUAL sorted, persistent like every group. */
 	public GroupNode createGroupNode(TabNode tabNode) {
 		GroupNode groupNode = new GroupNode(GroupNode.getNextGroupName(), Icons.getIcon(Icons.ICON_FOLDER_OPEN));
 		// drag created groups are bound to the project scope of the tab they were created for
@@ -580,6 +603,7 @@ public class NodesFactory {
 		groupNode.setProjectScope(tabNode.getProjectName());
 		groupNode.setSortMode(GroupSortMode.MANUAL);
 		groupNodeById.put(idOf(groupNode), groupNode);
+		requestSave();
 		TreeContentProvider.getManualRoot().addChild(groupNode);
 		TreeContentProvider.getManualRoot().removeChild(tabNode);
 		groupNode.addChild(tabNode);
@@ -615,8 +639,7 @@ public class NodesFactory {
 	public void dispose() {
 		// uses the provider this factory was created with, never the (possibly already disposed) view;
 		// not before the persisted state was restored, or it would be overwritten with a partial one
-		if (persistenceEnabled)
-			saveNow();
+		saveNow();
 	}
 
 	/**

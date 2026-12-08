@@ -7,6 +7,10 @@
 </head>
 
 <body id="doc-body">
+	<h2 class="heading">Vertical Tabs Release Notes  - 0.3.1</h2>
+	<h3>Fixed</h3>
+	<p>Groups (and pinned tabs) are no longer lost between restarts. Saving the state failed on every write, so changes made in a session never reached the disk; groups created by drag &amp; drop or restored from older versions were also dropped when their editors were closed. Groups are now only removed by <em>Delete Group</em>, the pending save is flushed on shutdown, nothing is saved before the state is restored, a backup of the previous state file is kept, and errors are written to the Eclipse error log.</p>
+
 	<h2 class="heading">Vertical Tabs Release Notes  - 0.3.0</h2>
 	<h3>Removed</h3>
 	<p>Removed the Show Release Notes, Feedback and Buy Me a Beer menu items.</p>

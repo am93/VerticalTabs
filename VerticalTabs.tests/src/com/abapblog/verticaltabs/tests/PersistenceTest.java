@@ -70,7 +70,6 @@ class PersistenceTest {
 			assertEquals(g.isUserCreated(), r.isUserCreated());
 		}
 		assertTrue(restored.findGroup(b.getId()).isEmpty(), "empty user group survives restart");
-		assertTrue(restored.pruneEmptyLegacyGroups().isEmpty());
 		assertNotNull(restored.findGroup(b.getId()));
 		assertEquals(Arrays.asList("Alpha", "Beta (empty)"),
 				Arrays.asList(restored.getGroups("P1").get(0).getName(), restored.getGroups("P1").get(1).getName()));
@@ -244,12 +243,12 @@ class PersistenceTest {
 	}
 
 	@Test
-	void legacyGroupsLoadIntoRegistryAndEmptyOnesArePruned() throws Exception {
+	void legacyGroupsLoadIntoRegistryAndEmptyOnesAreKept() throws Exception {
 		GroupRegistry reg = rebuild(GroupsStateCodec.read(parse(LEGACY_XML)));
 		assertEquals(2, reg.getAllGroups().size());
 		assertEquals("g-1", reg.getGroupOf("11111111-1111-1111-1111-111111111111").getId());
-		assertEquals(Collections.singletonList("g-2"), reg.pruneEmptyLegacyGroups());
-		assertNull(reg.findGroup("g-2"));
+		// nothing removes a group implicitly: the empty legacy group stays until the user deletes it
+		assertNotNull(reg.findGroup("g-2"));
 		assertNotNull(reg.findGroup("g-1"));
 	}
 

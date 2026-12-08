@@ -1,13 +1,6 @@
 package com.abapblog.verticaltabs.tree.memento;
 
-import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.OutputStreamWriter;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -38,24 +31,7 @@ public class MementoWriter extends MementoOperations {
 	}
 
 	private void saveMementoToFile(XMLMemento memento) throws IOException {
-		writeAtomically(memento, getMementoFile());
-	}
-
-	/** Writes to a temp file next to the target and renames it over the target. */
-	public static void writeAtomically(XMLMemento memento, File target) throws IOException {
-		File tmp = new File(target.getParentFile(), target.getName() + ".tmp");
-		try (FileOutputStream out = new FileOutputStream(tmp);
-				OutputStreamWriter writer = new OutputStreamWriter(out, StandardCharsets.UTF_8)) {
-			memento.save(writer);
-			writer.flush();
-			out.getFD().sync(); // data is on disk before the rename makes it the state file
-		}
-		try {
-			Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING,
-					StandardCopyOption.ATOMIC_MOVE);
-		} catch (AtomicMoveNotSupportedException e) {
-			Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
-		}
+		getStore().save(memento);
 	}
 
 	/** Snapshot of everything the codec persists (tabs incl. closed pinned ones, groups incl. empty user groups). */

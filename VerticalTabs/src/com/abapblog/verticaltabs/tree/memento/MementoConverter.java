@@ -202,7 +202,7 @@ public class MementoConverter {
 
 	/** All persisted groups. */
 	public List<GroupModel> getPersistedGroups() {
-		return new ArrayList<GroupModel>(state.groups);
+		return state.groupsToRestore();
 	}
 
 	public Map<String, GroupModel> getPersistedGroupsById() {

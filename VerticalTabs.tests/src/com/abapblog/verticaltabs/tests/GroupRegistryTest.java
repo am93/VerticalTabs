@@ -241,7 +241,6 @@ class GroupRegistryTest {
 		assertEquals(g.getId(), reg.unassign("t1"));
 		assertNotNull(reg.findGroup(g.getId()));
 		assertTrue(reg.findGroup(g.getId()).isEmpty());
-		assertTrue(reg.pruneEmptyLegacyGroups().isEmpty());
 		assertNotNull(reg.findGroup(g.getId()));
 	}
 
@@ -251,7 +250,6 @@ class GroupRegistryTest {
 		GroupModel b = reg.createGroup("P", "B");
 		reg.assign(a.getId(), "t1", "P");
 		reg.moveTab(a.getId(), b.getId(), "t1", "P");
-		reg.pruneEmptyLegacyGroups();
 		assertNotNull(reg.findGroup(a.getId()));
 	}
 
@@ -261,13 +259,13 @@ class GroupRegistryTest {
 	}
 
 	@Test
-	void emptyLegacyGroupsArePruned() {
+	void emptyLegacyGroupsAreKept() {
 		GroupModel legacyEmpty = reg.createLegacyGroup("L1", "Legacy empty", 0);
 		GroupModel legacyFull = reg.createLegacyGroup("L2", "Legacy full", 1);
 		GroupModel user = reg.createGroup("P", "Mine");
 		assertTrue(reg.assign(legacyFull.getId(), "t1", "AnyProject"));
-		assertEquals(Collections.singletonList(legacyEmpty.getId()), reg.pruneEmptyLegacyGroups());
-		assertNull(reg.findGroup(legacyEmpty.getId()));
+		reg.unassign("t1");
+		assertNotNull(reg.findGroup(legacyEmpty.getId()));
 		assertNotNull(reg.findGroup(legacyFull.getId()));
 		assertNotNull(reg.findGroup(user.getId()));
 	}
@@ -375,9 +373,10 @@ class GroupRegistryTest {
 		assertTrue(reg.assign("D", "t1", "P1"));
 		assertFalse(reg.assign("D", "t2", "P2"));
 		assertFalse(reg.assign("D", "t3", ""));
-		// still pruned when empty
+		// closing / moving the last tab never removes the group
 		reg.unassign("t1");
-		assertEquals(Collections.singletonList("D"), reg.pruneEmptyLegacyGroups());
+		assertNotNull(reg.findGroup("D"));
+		assertTrue(reg.findGroup("D").isEmpty());
 	}
 
 	@Test

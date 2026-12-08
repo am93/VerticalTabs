@@ -32,7 +32,7 @@ What is working:
 - **Create:** context menu > *New Group...* (on a tab, project or group). The group is scoped to the project of the selected tab; you are offered to move the selected tabs of that project into it.
 - **Rename:** F2, inline edit or *Rename*. **Delete:** *Delete Group* (asks for confirmation; the tabs are kept and become ungrouped).
 - **Assign tabs:** drag & drop, context menu > *Move to Group* > group name / *New Group...*, and *Move to Group* > *Remove from Group*.
-- **Project scope:** a tab can only join groups of its own project. Editors without a project (e.g. external files) use groups that have no project. Groups created by older versions are "legacy": they stay unscoped, accept any tab and are removed when they become empty.
+- **Project scope:** a tab can only join groups of its own project. Editors without a project (e.g. external files) use groups that have no project. Groups created by older versions are "legacy": they stay unscoped and accept any tab, but like every group they are only removed by *Delete Group*.
 - Group names are unique per project, case-insensitively. Groups you create are never removed automatically, even when empty, and are persisted across restarts.
 
 ## Pinned tabs and tab status

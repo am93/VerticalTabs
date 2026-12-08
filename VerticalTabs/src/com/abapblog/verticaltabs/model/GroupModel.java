@@ -66,7 +66,11 @@ public final class GroupModel {
 		this.sortMode = sortMode == null ? GroupSortMode.DEFAULT : sortMode;
 	}
 
-	/** false = legacy drag-created group, may be pruned when empty. */
+	/**
+	 * false = legacy / drag-created group (follows the global sorting in MANUAL
+	 * mode). Says nothing about persistence: every group is persisted and removed
+	 * only by an explicit delete.
+	 */
 	public boolean isUserCreated() {
 		return userCreated;
 	}
@@ -113,7 +117,7 @@ public final class GroupModel {
 		this.acceptsAnyProject = acceptsAnyProject;
 	}
 
-	/** Legacy = not user created (drag created or restored from an old file). */
+	/** Legacy = not user created (drag created or restored from an old file); still persistent. */
 	public boolean isLegacy() {
 		return !userCreated;
 	}

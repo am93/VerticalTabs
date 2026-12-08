@@ -63,6 +63,7 @@ public class TreeContentProvider implements ITreeContentProvider, IPartListener2
 	private static Tree listenedTree;
 	private IWorkbenchWindow partWindow;
 	private boolean listenersActive = false;
+	private boolean workbenchListenerAdded = false;
 
 	private TreeContentProvider(TreeViewer treeViewer) {
 		setTreeViewer(treeViewer);
@@ -122,15 +123,36 @@ public class TreeContentProvider implements ITreeContentProvider, IPartListener2
 		if (listenersActive)
 			return;
 		try {
-			IWorkbenchWindow window = PlatformUI.getWorkbench().getActiveWorkbenchWindow();
+			if (!workbenchListenerAdded) {
+				PlatformUI.getWorkbench().addWorkbenchListener(this);
+				workbenchListenerAdded = true;
+			}
+			// the active window can still be null while the workbench is restoring (e.g. in an RCP
+			// product): without a part listener no editor would ever be tracked, so try again later
+			IWorkbenchWindow window = getAnyWindow();
 			if (window != null) {
 				window.getPartService().addPartListener(this);
 				partWindow = window;
+				listenersActive = true;
 			}
-			PlatformUI.getWorkbench().addWorkbenchListener(this);
-			listenersActive = true;
 		} catch (Exception e) {
-			e.printStackTrace();
+			Activator.log("Vertical Tabs: cannot register the part listener", e);
+		}
+	}
+
+	/** The active window, else the first open one, else null. */
+	private static IWorkbenchWindow getAnyWindow() {
+		try {
+			IWorkbench workbench = PlatformUI.getWorkbench();
+			IWorkbenchWindow w = workbench.getActiveWorkbenchWindow();
+			if (w == null) {
+				IWorkbenchWindow[] all = workbench.getWorkbenchWindows();
+				if (all.length > 0)
+					w = all[0];
+			}
+			return w;
+		} catch (Exception e) {
+			return null;
 		}
 	}
 
@@ -142,6 +164,7 @@ public class TreeContentProvider implements ITreeContentProvider, IPartListener2
 		} catch (Exception e) {
 			// workbench already gone
 		}
+		workbenchListenerAdded = false;
 		listenersActive = false;
 	}
 
@@ -159,7 +182,7 @@ public class TreeContentProvider implements ITreeContentProvider, IPartListener2
 
 	private static IWorkbenchPage getActivePage() {
 		try {
-			IWorkbenchWindow w = PlatformUI.getWorkbench().getActiveWorkbenchWindow();
+			IWorkbenchWindow w = getAnyWindow();
 			return w == null ? null : w.getActivePage();
 		} catch (Exception e) {
 			return null;
@@ -264,6 +287,8 @@ public class TreeContentProvider implements ITreeContentProvider, IPartListener2
 	public Object[] getElements(Object inputElement) {
 		if (getInvisibleRoot() == null)
 			initialize();
+		else
+			completeRestoreIfPossible();
 		return getChildren(getInvisibleRoot());
 	}
 
@@ -296,31 +321,58 @@ public class TreeContentProvider implements ITreeContentProvider, IPartListener2
 		try {
 			createRootNodes();
 		} catch (Exception e) {
-			e.printStackTrace();
+			Activator.log("Vertical Tabs: cannot create the root nodes", e);
 		}
 		try {
 			nodesFactory.restoreUserGroups();
 		} catch (Exception e) {
-			e.printStackTrace();
+			Activator.log("Vertical Tabs: cannot restore the groups", e);
 		}
 		try {
 			createTabNodes();
 		} catch (Exception e) {
-			e.printStackTrace();
+			Activator.log("Vertical Tabs: cannot read the open editors", e);
 		}
 		try {
 			nodesFactory.restoreClosedPinnedTabs();
 		} catch (Exception e) {
-			e.printStackTrace();
+			Activator.log("Vertical Tabs: cannot restore the closed pinned tabs", e);
 		}
 		try {
 			setInitialRootNode();
 		} catch (Exception e) {
-			e.printStackTrace();
+			Activator.log("Vertical Tabs: cannot set the initial root node", e);
 		}
-		// restoring is done: from now on changes are saved
-		nodesFactory.enablePersistence();
+		// Restoring is done once the open editors were seen: from now on changes are saved. Without a
+		// page (workbench still restoring) saving would drop the memberships of the not yet seen tabs,
+		// so it is enabled later (completeRestoreIfPossible) or at the latest on shutdown.
+		completeRestoreIfPossible();
+	}
 
+	/** Enables saving as soon as the open editors can be enumerated (a page exists). */
+	private static void completeRestoreIfPossible() {
+		if (nodesFactory == null || nodesFactory.isPersistenceEnabled())
+			return;
+		IWorkbenchPage page = getActivePage();
+		if (page == null)
+			return;
+		try {
+			if (contentProvider != null)
+				contentProvider.createEntriesForOpenedEditors(page.getEditorReferences());
+		} catch (Exception e) {
+			Activator.log("Vertical Tabs: cannot read the open editors", e);
+		}
+		nodesFactory.enablePersistence();
+	}
+
+	/**
+	 * Writes a still pending (delayed) save. Used by the plug-in stop; the
+	 * workbench shutdown goes through {@link #preShutdown(IWorkbench, boolean)}.
+	 */
+	public static void flushPendingState() {
+		NodesFactory nf = nodesFactory;
+		if (nf != null)
+			nf.flushPendingSave();
 	}
 
 	public static void setInitialRootNode() {
@@ -334,9 +386,10 @@ public class TreeContentProvider implements ITreeContentProvider, IPartListener2
 	}
 
 	private void createTabNodes() {
-		IEditorReference[] editorReferences = PlatformUI.getWorkbench().getActiveWorkbenchWindow().getActivePage()
-				.getEditorReferences();
-		createEntriesForOpenedEditors(editorReferences);
+		IWorkbenchPage page = getActivePage();
+		if (page == null)
+			return; // workbench still restoring: see completeRestoreIfPossible
+		createEntriesForOpenedEditors(page.getEditorReferences());
 	}
 
 	private static void createRootNodes() {
@@ -363,6 +416,7 @@ public class TreeContentProvider implements ITreeContentProvider, IPartListener2
 	@Override
 	public void partOpened(IWorkbenchPartReference partRef) {
 		addOpenOrActivatedEditor(partRef);
+		completeRestoreIfPossible();
 	}
 
 	@Override
@@ -740,9 +794,13 @@ public class TreeContentProvider implements ITreeContentProvider, IPartListener2
 	@Override
 	public boolean preShutdown(IWorkbench workbench, boolean forced) {
 		removePartListener();
-		// keep user groups and pins even if the shutdown does not complete cleanly
-		if (nodesFactory != null)
+		// keep user groups and pins even if the shutdown does not complete cleanly; this is the
+		// synchronous flush of a pending delayed save. If the restore never got to see a page, the
+		// groups are still complete, so save anyway (the previous file is kept as .bak).
+		if (nodesFactory != null) {
+			nodesFactory.enablePersistence();
 			nodesFactory.dispose();
+		}
 		// Closed pinned tabs are persisted by the memento (NodesFactory.dispose) and
 		// restored as unbound nodes, so they no longer have to be reopened here.
 		return true;
