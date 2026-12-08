@@ -433,24 +433,6 @@
                label="Preferences"
                style="push">
          </command>
-         <command
-               commandId="com.abapblog.verticaltabs.commands.releaseNotes"
-               icon="icons/info_tsk.png"
-               label="Show Release Notes"
-               style="push">
-         </command>
-         <command
-               commandId="com.abapblog.verticaltabs.commands.openGithub"
-               icon="icons/github.png"
-               label="Feedback, Bugs &amp; Enhancements"
-               style="push">
-         </command>
-         <command
-               commandId="com.abapblog.verticaltabs.commands.buyABeer"
-               icon="icons/beer.png"
-               label="Buy Me a Beer"
-               style="push">
-         </command>
       </menuContribution>
    </extension>
    <extension
@@ -538,21 +520,6 @@
             defaultHandler="com.abapblog.verticaltabs.handlers.Ungroup"
             id="com.abapblog.verticaltabs.commands.ungroup"
             name="Ungroup">
-      </command>
-      <command
-            defaultHandler="com.abapblog.verticaltabs.handlers.RleaseNotes"
-            id="com.abapblog.verticaltabs.commands.releaseNotes"
-            name="Show Release Notes">
-      </command>
-      <command
-            defaultHandler="com.abapblog.verticaltabs.handlers.OpenGithub"
-            id="com.abapblog.verticaltabs.commands.openGithub"
-            name="Feedback, Bugs &amp; Enhancements">
-      </command>
-      <command
-            defaultHandler="com.abapblog.verticaltabs.handlers.BuyMeABeer"
-            id="com.abapblog.verticaltabs.commands.buyABeer"
-            name="Buy Me a Beer">
       </command>
       <command
             category="com.abapblog.verticaltabs.commands.category"
