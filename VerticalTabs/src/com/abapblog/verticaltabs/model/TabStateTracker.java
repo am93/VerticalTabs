@@ -59,8 +59,19 @@ public final class TabStateTracker {
 	 *         CLOSED_PINNED
 	 */
 	public boolean onClosed(TabKey key, boolean pinned) {
+		return onClosed(key, pinned, false);
+	}
+
+	/**
+	 * Closes the tab. An unpinned tab is kept as {@link TabStatus#CLOSED_PINNED} (closed icon) if
+	 * {@code keepClosed} (closed from the editor area, preference on), see
+	 * {@link ClosedTabPolicy#keepWhenClosed(boolean, boolean, boolean)}.
+	 *
+	 * @return true if the entry was removed, false if it is kept as a closed row
+	 */
+	public boolean onClosed(TabKey key, boolean pinned, boolean keepClosed) {
 		State s = states.get(key);
-		if (!pinned) {
+		if (!pinned && !keepClosed) {
 			states.remove(key);
 			return true;
 		}
@@ -70,8 +81,42 @@ public final class TabStateTracker {
 		}
 		s.open = false;
 		s.dirty = false;
-		s.pinned = true;
+		s.pinned = pinned;
 		return false;
+	}
+
+	/** "Remove from list": drops a closed, unpinned entry; open and pinned entries are untouched. */
+	public boolean removeClosed(TabKey key) {
+		State s = states.get(key);
+		if (s != null && ClosedTabPolicy.isRemovableClosed(s.open, s.pinned)) {
+			states.remove(key);
+			return true;
+		}
+		return false;
+	}
+
+	/** "Remove all closed tabs": drops every closed, unpinned entry; returns how many. */
+	public int removeAllClosedUnpinned() {
+		int n = 0;
+		java.util.Iterator<State> it = states.values().iterator();
+		while (it.hasNext()) {
+			State s = it.next();
+			if (ClosedTabPolicy.isRemovableClosed(s.open, s.pinned)) {
+				it.remove();
+				n++;
+			}
+		}
+		return n;
+	}
+
+	/** Entries written to the state file (open and pinned ones); closed unpinned entries are session only. */
+	public int persistedCount() {
+		int n = 0;
+		for (State s : states.values()) {
+			if (ClosedTabPolicy.isPersisted(s.open, s.pinned))
+				n++;
+		}
+		return n;
 	}
 
 	public void onActivated(TabKey key, long now) {
@@ -84,7 +129,7 @@ public final class TabStateTracker {
 	/** Status of the entry or null if not tracked. */
 	public TabStatus computeStatus(TabKey key) {
 		State s = states.get(key);
-		return s == null ? null : TabStatus.compute(s.open, s.dirty, s.pinned);
+		return s == null ? null : TabStatus.computeKeepingClosed(s.open, s.dirty, s.pinned);
 	}
 
 	public long getLastAccess(TabKey key) {
@@ -103,7 +148,7 @@ public final class TabStateTracker {
 	public Map<TabKey, TabStatus> snapshot() {
 		Map<TabKey, TabStatus> out = new LinkedHashMap<TabKey, TabStatus>();
 		for (Map.Entry<TabKey, State> e : states.entrySet()) {
-			out.put(e.getKey(), TabStatus.compute(e.getValue().open, e.getValue().dirty, e.getValue().pinned));
+			out.put(e.getKey(), TabStatus.computeKeepingClosed(e.getValue().open, e.getValue().dirty, e.getValue().pinned));
 		}
 		return Collections.unmodifiableMap(out);
 	}

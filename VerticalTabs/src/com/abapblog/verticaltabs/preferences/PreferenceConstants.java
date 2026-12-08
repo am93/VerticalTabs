@@ -31,5 +31,7 @@ public class PreferenceConstants {
 	public static final String COLUMN_VISIBILITY_NAME_DESCRIPTION = "ColumnVisibilityNameDescription";
 	/** Show a muted location qualifier after tabs with identical names. */
 	public static final String SHOW_TAB_QUALIFIERS = "ShowTabQualifiers";
+	/** Tabs closed from the editor area stay in the list as closed rows (default on). */
+	public static final String KEEP_EDITOR_CLOSED_TABS = "KeepEditorClosedTabs";
 
 }

@@ -10,6 +10,7 @@ import org.eclipse.ui.IMemento;
 import org.eclipse.ui.XMLMemento;
 import org.eclipse.ui.internal.IWorkbenchConstants;
 
+import com.abapblog.verticaltabs.model.ClosedTabPolicy;
 import com.abapblog.verticaltabs.model.GroupModel;
 import com.abapblog.verticaltabs.model.GroupsState;
 import com.abapblog.verticaltabs.model.GroupsStateCodec;
@@ -41,6 +42,8 @@ public class MementoWriter extends MementoOperations {
 		Collections.sort(sortedTabs);
 		int i = 0;
 		for (TabNode tn : sortedTabs) {
+			if (!ClosedTabPolicy.isPersisted(tn.isBound(), tn.isPinned()))
+				continue; // closed, unpinned rows are session only
 			PersistedTab t = new PersistedTab();
 			t.id = tn.getID().toString();
 			t.name = tn.getOriginalTitle();

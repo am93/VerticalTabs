@@ -42,6 +42,7 @@ import org.eclipse.ui.ide.IDE;
 import org.eclipse.ui.internal.WorkbenchPartReference;
 
 import com.abapblog.verticaltabs.Activator;
+import com.abapblog.verticaltabs.model.ClosedTabPolicy;
 import com.abapblog.verticaltabs.model.PersistedTab;
 import com.abapblog.verticaltabs.model.ReopenSupport;
 import com.abapblog.verticaltabs.model.ScopeResolver;
@@ -89,6 +90,7 @@ public class TabNode extends TreeNode implements IPropertyListener, Comparable<T
 		super(editorReference.getTitle(), editorReference.getTitleImage(), editorReference.getTitleToolTip());
 		this.setEditorReference(editorReference);
 		this.editorId = editorReference.getId();
+		rememberImage(image);
 		editorReference.addPropertyListener(this);
 		try {
 			setProjectAndPath(editorReference);
@@ -232,7 +234,7 @@ public class TabNode extends TreeNode implements IPropertyListener, Comparable<T
 		return er != null && er.isDirty();
 	}
 
-	/** OPEN_DIRTY / OPEN_CLEAN while bound, CLOSED_PINNED while unbound. */
+	/** OPEN_DIRTY / OPEN_CLEAN while bound, CLOSED_PINNED (closed icon, pinned or not) while unbound. */
 	public TabStatus getStatus() {
 		if (editorReference == null)
 			return TabStatus.CLOSED_PINNED;
@@ -324,6 +326,7 @@ public class TabNode extends TreeNode implements IPropertyListener, Comparable<T
 			er.addPropertyListener(this);
 			editorId = er.getId();
 			setImage(er.getTitleImage());
+			captureTooltip(er);
 			setProjectAndPath(er);
 			setOriginalTitle(er.getTitle());
 			setSplitOfEdior(er);
@@ -344,6 +347,7 @@ public class TabNode extends TreeNode implements IPropertyListener, Comparable<T
 		IEditorReference er = editorReference;
 		if (er == null)
 			return;
+		captureTooltip(er);
 		try {
 			closedInput = er.getEditorInput();
 		} catch (Exception e) {
@@ -355,6 +359,85 @@ public class TabNode extends TreeNode implements IPropertyListener, Comparable<T
 			// part reference already disposed
 		}
 		editorReference = null;
+		// the row must not depend on the image of the closed (disposed) editor
+		Image own = ClosedTabImages.get(editorId);
+		setImage(own != null ? own : placeholderImage());
+		// e4 model references of the closed editor are only needed while it is open
+		editorPart = null;
+		parentContainer = null;
+	}
+
+	/**
+	 * Called for a closed row that stays in the list: drops what is not needed to
+	 * reopen it. The editor input (it may hold heavy resources) and the closed
+	 * editor state are only kept if they are the last way to reopen the tab, see
+	 * {@link ClosedTabPolicy#retainClosedInput(boolean, boolean, boolean)}; the
+	 * reference of the split origin is dropped.
+	 */
+	public void releaseClosedState() {
+		if (editorReference != null)
+			return;
+		clonedFrom = null;
+		boolean location = ReopenSupport.hasFileLocation(getProjectName(), getPath());
+		if (!ClosedTabPolicy.retainClosedInput(pinned, location, hasRestoreData())) {
+			closedInput = null;
+			closedMementos = null;
+		}
+	}
+
+	private void rememberImage(Image img) {
+		if (editorReference != null && img != null)
+			ClosedTabImages.remember(editorId, img);
+	}
+
+	private void captureTooltip(IEditorReference er) {
+		try {
+			String t = er.getTitleToolTip();
+			if (ClosedTabPolicy.hasText(t))
+				setTooltip(t);
+		} catch (Throwable e) {
+			// reference disposed: keep the cached tooltip
+		}
+	}
+
+	@Override
+	public void setImage(Image image) {
+		super.setImage(image);
+		rememberImage(image);
+	}
+
+	/** The row image; never a disposed image (a closed editor disposes its own). */
+	@Override
+	public Image getImage() {
+		Image i = super.getImage();
+		if (i == null || i.isDisposed()) {
+			Image own = ClosedTabImages.get(editorId);
+			return own != null ? own : placeholderImage();
+		}
+		return i;
+	}
+
+	/**
+	 * Tooltip text of the row, never empty and never read from a disposed
+	 * reference: the live title tooltip while open, else the cached one, else the
+	 * location or the title.
+	 */
+	public String getDisplayTooltip() {
+		IEditorReference er = editorReference;
+		if (er != null) {
+			try {
+				String t = er.getTitleToolTip();
+				if (ClosedTabPolicy.hasText(t))
+					return t;
+			} catch (Throwable e) {
+				// disposed reference
+			}
+		}
+		String cached = getTooltip();
+		if (ClosedTabPolicy.hasText(cached))
+			return cached;
+		String p = super.getPath();
+		return p != null && !p.isEmpty() ? p : getTitle();
 	}
 
 	/**
@@ -592,6 +675,11 @@ public class TabNode extends TreeNode implements IPropertyListener, Comparable<T
 			// fall through
 		}
 		return closedInput;
+	}
+
+	/** True if the tab can be reopened from its location or persisted restore data, without the editor input. */
+	public boolean canReopenWithoutClosedInput() {
+		return ReopenSupport.hasFileLocation(getProjectName(), getPath()) || hasRestoreData();
 	}
 
 	/**
@@ -871,6 +959,8 @@ public class TabNode extends TreeNode implements IPropertyListener, Comparable<T
 
 	/** Re-applies the "*" dirty marker to the titles according to the live dirty state. */
 	private void applyDirtyMarker(String partTitle) {
+		if (!ClosedTabPolicy.hasText(partTitle))
+			return; // closing / disposed part: keep the cached title
 		if (isDirty()) {
 			setOriginalTitle("*" + partTitle);
 			if (!getManualTitle().equals("") && !getManualTitle().substring(0, 1).equals("*"))
@@ -897,8 +987,11 @@ public class TabNode extends TreeNode implements IPropertyListener, Comparable<T
 		display.asyncExec(() -> display.timerExec(200, () -> {
 			try {
 				IEditorReference er = editorReference;
-				if (er != null)
-					setImage(er.getTitleImage());
+				if (er != null) {
+					Image img = er.getTitleImage();
+					if (img != null && !img.isDisposed())
+						setImage(img);
+				}
 				TreeContentProvider.nodeTitleChanged(this);
 			} catch (Exception e) {
 				e.printStackTrace();
@@ -975,9 +1068,9 @@ public class TabNode extends TreeNode implements IPropertyListener, Comparable<T
 
 	@Override
 	public String getTitle() {
-		if (getManualTitle().equals(""))
-			return getOriginalTitle();
-		return getManualTitle();
+		// never empty: falls back to the file name / project / editor id
+		return ClosedTabPolicy.displayName(getManualTitle(), getOriginalTitle(), super.getPath(), getProjectName(),
+				editorId);
 	}
 
 	public String getOriginalTitle() {
@@ -985,6 +1078,8 @@ public class TabNode extends TreeNode implements IPropertyListener, Comparable<T
 	}
 
 	public void setOriginalTitle(String originalTitle) {
+		// a closing / disposed editor reference may report an empty title: keep the last good one
+		originalTitle = ClosedTabPolicy.acceptTitle(originalTitle, this.originalTitle);
 		if (originalTitle == null)
 			originalTitle = "";
 		if (isDirty() && originalTitle.length() > 0 && !originalTitle.startsWith("*")) {

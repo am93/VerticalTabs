@@ -30,6 +30,7 @@ import org.eclipse.ui.PlatformUI;
 
 import com.abapblog.verticaltabs.Activator;
 import com.abapblog.verticaltabs.handlers.GroupByProject;
+import com.abapblog.verticaltabs.model.ClosedTabPolicy;
 import com.abapblog.verticaltabs.model.GroupSortMode;
 import com.abapblog.verticaltabs.preferences.PreferenceConstants;
 import com.abapblog.verticaltabs.tree.filters.LinkedWithProjectFilter;
@@ -434,25 +435,25 @@ public class TreeContentProvider implements ITreeContentProvider, IPartListener2
 		try {
 			TabNode tn = nodesFactory.getTabNodes().get(er);
 			if (tn != null) {
-				if (tn.isPinned()) {
-					// Keep the node as CLOSED_PINNED: detach from the dead editor reference.
-					try {
-						tn.atClose(partRef);
-					} catch (Exception e) {
-						// closed state is best effort
+				if (keepClosed(tn, er)) {
+					// Keep the row as CLOSED_PINNED / CLOSED: detach from the dead editor reference.
+					resetSplitOfOrigin(tn);
+					if (tn.isPinned() || !tn.canReopenWithoutClosedInput()) {
+						try {
+							tn.atClose(partRef);
+						} catch (Exception e) {
+							// closed state is best effort
+						}
 					}
-					unbindPinned(tn);
-					updateNode(tn);
+					unbindClosed(tn);
+					if (store.getBoolean(PreferenceConstants.SHOW_ONLY_DIRTY_EDITORS))
+						refreshTree(); // the dirty filter decides visibility
+					else
+						updateNode(tn);
 				} else {
 					GroupNode group = nodesFactory.getGroupNodes().get(tn);
 					nodesFactory.removeTabNode(tn);
-					if (tn.getClonedFrom() != null) {
-						TabNode cn = nodesFactory.getTabNodes().get(tn.getClonedFrom());
-						if (cn != null) {
-							cn.setSplitIndex(TabNode.SPLIT_INDEX_NONE);
-							cn.setSplitTag("");
-						}
-					}
+					resetSplitOfOrigin(tn);
 					if (group != null && invisibleRoot != null && invisibleRoot.equals(manualRoot)
 							&& manualRoot.contains(group))
 						refreshElement(group);
@@ -468,8 +469,29 @@ public class TreeContentProvider implements ITreeContentProvider, IPartListener2
 		HandleCloseAll();
 	}
 
-	/** Detaches a pinned node from its closed editor and drops the dirty markers of its titles. */
-	private static void unbindPinned(TabNode tn) {
+	/**
+	 * Does the row of this closed editor stay in the list? Pinned rows always;
+	 * unpinned rows if the editor was closed from the editor area (not by the
+	 * view itself) and the preference is on.
+	 */
+	private static boolean keepClosed(TabNode tn, IEditorReference er) {
+		return ClosedTabPolicy.keepWhenClosed(tn.isPinned(), nodesFactory.isClosingFromView(er),
+				store.getBoolean(PreferenceConstants.KEEP_EDITOR_CLOSED_TABS));
+	}
+
+	/** The origin of a closed split clone is a normal (not split) tab again. */
+	private static void resetSplitOfOrigin(TabNode tn) {
+		if (tn.getClonedFrom() != null) {
+			TabNode cn = nodesFactory.getTabNodes().get(tn.getClonedFrom());
+			if (cn != null) {
+				cn.setSplitIndex(TabNode.SPLIT_INDEX_NONE);
+				cn.setSplitTag("");
+			}
+		}
+	}
+
+	/** Detaches a node from its closed editor (it stays as closed row) and drops the dirty markers of its titles. */
+	private static void unbindClosed(TabNode tn) {
 		nodesFactory.unbindTabNode(tn);
 		String original = tn.getOriginalTitle();
 		if (original != null && original.startsWith("*"))
@@ -500,7 +522,6 @@ public class TreeContentProvider implements ITreeContentProvider, IPartListener2
 							return;
 						int before = nodesFactory.getAllTabNodes().size();
 						boolean changed = reconcileClosedEditors();
-						nodesFactory.removeUnpinnedClosedNodes();
 						if (changed || nodesFactory.getAllTabNodes().size() != before)
 							refreshTree();
 					} catch (Exception e) {
@@ -527,8 +548,8 @@ public class TreeContentProvider implements ITreeContentProvider, IPartListener2
 		for (Entry<IEditorReference, TabNode> set : new ArrayList<>(nodesFactory.getTabNodes().entrySet())) {
 			if (open.contains(set.getKey()))
 				continue;
-			if (set.getValue().isPinned())
-				unbindPinned(set.getValue());
+			if (keepClosed(set.getValue(), set.getKey()))
+				unbindClosed(set.getValue());
 			else
 				nodesFactory.removeTabNode(set.getValue());
 			changed = true;

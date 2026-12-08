@@ -39,6 +39,8 @@ What is working:
 
 - A pinned tab stays in the list when its editor is closed (shown as closed); clicking it re-opens the editor (best effort for non-file editors). Unpinned tabs disappear when their editor closes.
 - **Behaviour change:** closed unpinned tabs are no longer remembered across sessions; only open and pinned tabs are restored.
+- **Tabs closed from the editor area** (close, Close All, Close Others, keyboard, window close) are not removed any more: the row stays in the list with its original name and icon and the grey *closed* status icon, and a click re-opens the editor. Tabs closed from the Vertical Tabs view itself (close button, *Close*, *Pin and Close All*) are removed as before (unless pinned). The preference *Keep tabs closed from the editor area in the list* (default on) switches this off; the old behaviour (remove) then applies. Unpinned closed rows are session only (not written to the state file); pinned closed rows persist as before. If the same editor is opened again (File > Open, Open Resource, click), the existing closed row is reused, no duplicate is created.
+- **Remove from list** (context menu, works for several selected rows) removes closed, unpinned rows; **Remove all closed tabs** (view menu) removes all of them. Pinned closed rows, open tabs and groups are never removed by these actions.
 - The **Status** column (visible by default, rightmost; can be hidden in the preferences) shows:
 
 | Icon | Meaning | Tooltip |
@@ -46,6 +48,7 @@ What is working:
 | amber square with pencil | editor open, unsaved changes | `Open, unsaved changes` |
 | green circle with check | editor open, saved | `Open` |
 | grey pushpin | closed, pinned | `Closed (pinned) - double click to reopen` |
+| grey pushpin | closed, not pinned (closed from the editor area, kept in the list) | `Closed - click to reopen` |
 
 ## Create groups from projects
 

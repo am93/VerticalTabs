@@ -297,6 +297,27 @@
                style="push">
          </command>
          <command
+               commandId="com.abapblog.verticaltabs.commands.removeFromList"
+               label="Remove from list"
+               style="push"
+               tooltip="Remove the selected closed (not pinned) tabs from the list">
+            <visibleWhen>
+               <with
+                     variable="activeMenuSelection">
+                  <count
+                        value="+">
+                  </count>
+                  <iterate
+                        ifEmpty="false"
+                        operator="or">
+                     <instanceof
+                           value="com.abapblog.verticaltabs.tree.nodes.TabNode">
+                     </instanceof>
+                  </iterate>
+               </with>
+            </visibleWhen>
+         </command>
+         <command
                commandId="com.abapblog.verticaltabs.commands.OpenAll"
                label="Open All"
                style="push"
@@ -423,6 +444,12 @@
                style="push"
                tooltip="Copy a diagnostics report of the selected (or all) tabs to the clipboard">
          </command>
+         <command
+               commandId="com.abapblog.verticaltabs.commands.removeAllClosedTabs"
+               label="Remove all closed tabs"
+               style="push"
+               tooltip="Remove all closed tabs that are not pinned from the list">
+         </command>
          <separator
                name="groupSeparator"
                visible="true">
@@ -468,6 +495,18 @@
             defaultHandler="com.abapblog.verticaltabs.handlers.RenameGroup"
             id="com.abapblog.verticaltabs.commands.renameGroup"
             name="Rename">
+      </command>
+      <command
+            category="com.abapblog.verticaltabs.commands.category"
+            defaultHandler="com.abapblog.verticaltabs.handlers.RemoveFromList"
+            id="com.abapblog.verticaltabs.commands.removeFromList"
+            name="Remove from list">
+      </command>
+      <command
+            category="com.abapblog.verticaltabs.commands.category"
+            defaultHandler="com.abapblog.verticaltabs.handlers.RemoveAllClosedTabs"
+            id="com.abapblog.verticaltabs.commands.removeAllClosedTabs"
+            name="Remove all closed tabs">
       </command>
       <command
             category="com.abapblog.verticaltabs.commands.category"

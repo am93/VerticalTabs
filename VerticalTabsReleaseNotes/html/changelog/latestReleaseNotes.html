@@ -7,6 +7,14 @@
 </head>
 
 <body id="doc-body">
+	<h2 class="heading">Vertical Tabs Release Notes  - 0.4.0</h2>
+	<h3>Changed</h3>
+	<p>Tabs closed from the editor area (close, Close All, Close Others, keyboard, window close) now stay in the list as closed rows with their original name and icon and the grey <em>closed</em> status icon; a click re-opens the editor and binds back to the same row (also when the editor is opened again by File &gt; Open or Open Resource, no duplicate rows). Tabs closed from the Vertical Tabs view itself keep the old behaviour (removed unless pinned). New preference <em>Keep tabs closed from the editor area in the list</em> (default on; off restores the old behaviour of removing them). Unpinned closed rows are kept for the current session only and are not saved; pinned closed rows persist as before.</p>
+	<p>New actions: <em>Remove from list</em> (context menu, also for several selected rows) and <em>Remove all closed tabs</em> (view menu). They remove closed, unpinned rows only; pinned rows, open tabs and groups are kept.</p>
+
+	<h3>Fixed</h3>
+	<p>A tab closed from the editor area could turn into an empty row (no text) that still re-opened the editor on click. Row name, icon and tooltip are now cached while the editor is open and never read from a closed or disposed editor reference; the row label is never empty (it falls back to the file name, project or editor id). This was verified by unit tests of the model logic only, not in a live Eclipse or webMethods Designer workbench.</p>
+
 	<h2 class="heading">Vertical Tabs Release Notes  - 0.3.1</h2>
 	<h3>Fixed</h3>
 	<p>Groups (and pinned tabs) are no longer lost between restarts. Saving the state failed on every write, so changes made in a session never reached the disk; groups created by drag &amp; drop or restored from older versions were also dropped when their editors were closed. Groups are now only removed by <em>Delete Group</em>, the pending save is flushed on shutdown, nothing is saved before the state is restored, a backup of the previous state file is kept, and errors are written to the Eclipse error log.</p>

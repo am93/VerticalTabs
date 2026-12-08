@@ -138,7 +138,7 @@ public class TreeNameCellLabelProvider extends StyledCellLabelProvider {
 			if (node.getEditorReference() == null)
 				return ReopenSupport.tooltip(node.getStatus(), node.isPinned(), node.canReopen())
 						+ (node.getPath().isEmpty() ? "" : "\n" + node.getPath());
-			return node.getEditorReference().getTitleToolTip();
+			return node.getDisplayTooltip(); // never read from a disposed reference
 		}
 		if (element instanceof ITreeNode) {
 			ITreeNode node = (ITreeNode) element;

@@ -26,6 +26,7 @@ public class PreferenceInitilizer extends AbstractPreferenceInitializer {
 		store.setDefault(PreferenceConstants.SHOW_ONLY_DIRTY_EDITORS, false);
 		store.setDefault(PreferenceConstants.LING_WITH_PROJECT, false);
 		store.setDefault(PreferenceConstants.SHOW_TAB_QUALIFIERS, true);
+		store.setDefault(PreferenceConstants.KEEP_EDITOR_CLOSED_TABS, true);
 		initializeColumnVisibilityAndSorting(store);
 	}
 

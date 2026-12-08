@@ -1,8 +1,10 @@
 package com.abapblog.verticaltabs.tree.nodes;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,6 +24,7 @@ import org.eclipse.ui.PlatformUI;
 
 import com.abapblog.verticaltabs.Activator;
 import com.abapblog.verticaltabs.icons.Icons;
+import com.abapblog.verticaltabs.model.ClosedTabPolicy;
 import com.abapblog.verticaltabs.model.CoalescedSaver;
 import com.abapblog.verticaltabs.model.GroupModel;
 import com.abapblog.verticaltabs.model.GroupRegistry;
@@ -47,6 +50,9 @@ public class NodesFactory {
 	/** Source of truth for group membership and rules. */
 	private final GroupRegistry groupRegistry = new GroupRegistry();
 	private HashMap<TabNode, TabNode> splitTabNodes = new HashMap<>(); // Cloned/Parent
+	/** Editors that are being closed by the Vertical Tabs view itself (their rows are not kept as closed rows). */
+	private final Set<IEditorReference> closingFromView = Collections
+			.newSetFromMap(new IdentityHashMap<IEditorReference, Boolean>());
 	private MementoConverter memento;
 	private final TreeContentProvider contentProvider;
 	private final static IPreferenceStore store = Activator.getDefault().getPreferenceStore();
@@ -198,17 +204,64 @@ public class NodesFactory {
 		tabNode.unbind();
 	}
 
-	/** Removes closed (unbound) nodes that are no longer pinned. */
-	public void removeUnpinnedClosedNodes() {
+	/**
+	 * "Remove all closed tabs": removes closed rows that are not pinned. Pinned
+	 * closed rows, open tabs and groups are never touched.
+	 *
+	 * @return number of removed rows
+	 */
+	public int removeUnpinnedClosedNodes() {
+		int n = 0;
 		for (TabNode tn : new ArrayList<TabNode>(allTabNodes)) {
-			if (!tn.isBound() && !tn.isPinned())
+			if (ClosedTabPolicy.isRemovableClosed(tn.isBound(), tn.isPinned())) {
 				removeTabNode(tn);
+				n++;
+			}
 		}
+		if (n > 0)
+			requestSave();
+		return n;
 	}
 
 	/**
-	 * A pinned tab's editor was closed: keeps the node (as CLOSED_PINNED) but
-	 * detaches it from the stale editor reference.
+	 * "Remove from list": removes the given rows if they are closed and not
+	 * pinned (others are ignored).
+	 *
+	 * @return number of removed rows
+	 */
+	public int removeClosedNodes(Collection<TabNode> nodes) {
+		int n = 0;
+		for (TabNode tn : new ArrayList<TabNode>(nodes)) {
+			if (tn != null && ClosedTabPolicy.isRemovableClosed(tn.isBound(), tn.isPinned())) {
+				removeTabNode(tn);
+				n++;
+			}
+		}
+		if (n > 0)
+			requestSave();
+		return n;
+	}
+
+	/** Marks editors that the view is about to close itself; see {@link #isClosingFromView(IEditorReference)}. */
+	public void markClosingFromView(Collection<IEditorReference> editors) {
+		for (IEditorReference er : editors)
+			if (er != null)
+				closingFromView.add(er);
+	}
+
+	public void unmarkClosingFromView(Collection<IEditorReference> editors) {
+		for (IEditorReference er : editors)
+			closingFromView.remove(er);
+	}
+
+	/** True while the view closes this editor (close button, context menu, Pin and Close All). */
+	public boolean isClosingFromView(IEditorReference er) {
+		return er != null && closingFromView.contains(er);
+	}
+
+	/**
+	 * A tab's editor was closed and the row stays (pinned: CLOSED_PINNED, else
+	 * CLOSED): keeps the node but detaches it from the stale editor reference.
 	 */
 	public void unbindTabNode(TabNode tabNode) {
 		// the key must be what a reopened editor will compute, so refresh it before unbinding
@@ -220,6 +273,7 @@ public class NodesFactory {
 		if (er != null && getTabNodes().get(er) == tabNode)
 			getTabNodes().remove(er);
 		tabNode.unbind();
+		tabNode.releaseClosedState();
 	}
 
 	private static String idOf(ITreeNode node) {

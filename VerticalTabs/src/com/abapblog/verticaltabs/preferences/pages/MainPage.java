@@ -40,6 +40,8 @@ public class MainPage extends FieldEditorPreferencePage implements IWorkbenchPre
 				"&Select active tab in tree and expand its parent", getFieldEditorParent()));
 		addField(new BooleanFieldEditor(PreferenceConstants.SHOW_TAB_QUALIFIERS,
 				"Show &qualifier for tabs with identical names", getFieldEditorParent()));
+		addField(new BooleanFieldEditor(PreferenceConstants.KEEP_EDITOR_CLOSED_TABS,
+				"&Keep tabs closed from the editor area in the list", getFieldEditorParent()));
 
 	}
 
@@ -48,7 +50,14 @@ public class MainPage extends FieldEditorPreferencePage implements IWorkbenchPre
 		super.performApply();
 		TreeContentProvider.getNodesFactory().removeSplittedEditorNodes();
 		TreeContentProvider.getNodesFactory().AddSplittedEditorNodes();
+		dropClosedRowsIfNotKept();
 		refreshLabels();
+	}
+
+	/** Switching "keep closed tabs" off drops the closed, unpinned rows kept so far. */
+	private void dropClosedRowsIfNotKept() {
+		if (!store.getBoolean(PreferenceConstants.KEEP_EDITOR_CLOSED_TABS))
+			TreeContentProvider.getNodesFactory().removeUnpinnedClosedNodes();
 	}
 
 //Apply&Close
@@ -57,6 +66,7 @@ public class MainPage extends FieldEditorPreferencePage implements IWorkbenchPre
 		final Boolean ApplyClose = super.performOk();
 		TreeContentProvider.getNodesFactory().removeSplittedEditorNodes();
 		TreeContentProvider.getNodesFactory().AddSplittedEditorNodes();
+		dropClosedRowsIfNotKept();
 		refreshLabels();
 		return ApplyClose;
 	}

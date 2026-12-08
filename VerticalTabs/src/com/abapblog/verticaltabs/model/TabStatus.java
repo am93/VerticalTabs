@@ -22,6 +22,25 @@ public enum TabStatus {
 		return tooltip;
 	}
 
+	/** True for the closed status. */
+	public boolean isClosed() {
+		return this == CLOSED_PINNED;
+	}
+
+	/**
+	 * Like {@link #compute(boolean, boolean, boolean)}, but a closed tab that is
+	 * not pinned is representable: it is kept in the list as a closed row
+	 * (closed from the editor area), shown with the same closed status
+	 * ({@link #CLOSED_PINNED}, the closed icon); only its tooltip differs, see
+	 * {@link ReopenSupport#tooltip(TabStatus, boolean, boolean)}.
+	 */
+	public static TabStatus computeKeepingClosed(boolean open, boolean dirty, boolean pinned) {
+		if (!open && !pinned) {
+			return CLOSED_PINNED;
+		}
+		return compute(open, dirty, pinned);
+	}
+
 	/**
 	 * Computes the status from the three facts about a tab.
 	 *
