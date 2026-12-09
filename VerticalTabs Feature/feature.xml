@@ -2,7 +2,7 @@
 <feature
       id="com.abapblog.verticaltabs.feature"
       label="Vertical Tabs Feature"
-      version="0.4.0.qualifier"
+      version="0.4.1.qualifier"
       provider-name="AbapBlog.com"
       plugin="com.abapblog.branding">
 
@@ -42,7 +42,6 @@ SOFTWARE.
    <url>
       <update label="Vertical Tabs Update Site" url="https://fidley.github.io/VerticalTabs/"/>
       <discovery label="Feedback, Bugs &amp; Enhancements" url="https://github.com/fidley/VerticalTabs"/>
-      <discovery label="Buy Me a Beer" url="https://www.buymeacoffee.com/AbapBlog"/>
    </url>
 
    <plugin

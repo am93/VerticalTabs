@@ -7,6 +7,10 @@
 </head>
 
 <body id="doc-body">
+	<h2 class="heading">Vertical Tabs Release Notes  - 0.4.1</h2>
+	<h3>Security</h3>
+	<p>Security hardening release: the persisted state file is now read and written more defensively and the release notes viewer no longer follows untrusted links. No functional changes.</p>
+
 	<h2 class="heading">Vertical Tabs Release Notes  - 0.4.0</h2>
 	<h3>Changed</h3>
 	<p>Tabs closed from the editor area (close, Close All, Close Others, keyboard, window close) now stay in the list as closed rows with their original name and icon and the grey <em>closed</em> status icon; a click re-opens the editor and binds back to the same row (also when the editor is opened again by File &gt; Open or Open Resource, no duplicate rows). Tabs closed from the Vertical Tabs view itself keep the old behaviour (removed unless pinned). New preference <em>Keep tabs closed from the editor area in the list</em> (default on; off restores the old behaviour of removing them). Unpinned closed rows are kept for the current session only and are not saved; pinned closed rows persist as before.</p>

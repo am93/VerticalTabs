@@ -35,8 +35,7 @@ public class EditorInput implements IEditorInput, IPersistableElement {
 
 	@Override
 	public String getName() {
-		// TODO Auto-generated method stub
-		return "TEST"; // getUrl().toExternalForm();
+		return "Vertical Tabs Release Notes";
 	}
 
 	@Override

@@ -73,19 +73,25 @@ public final class GroupsStateCodec {
 				t.name = nz(m.getString(MementoConstants.Keys.NodeName));
 				t.manualTitle = nz(m.getString(MementoConstants.Keys.NodeManualName));
 				t.editorId = nz(m.getString(MementoConstants.Keys.NodeEditorId));
+				if (!RestoreValidator.isAcceptableEditorId(t.editorId)) {
+					t.editorId = ""; // cannot be reopened, see ClosedPinned handling
+				}
 				t.project = nz(m.getString(MementoConstants.Keys.NodeProject));
 				t.path = nz(m.getString(MementoConstants.Keys.NodePath));
+				if (!RestoreValidator.isSafePath(t.path)) {
+					continue; // UNC, "..", control chars or URI scheme: never restored
+				}
 				t.keyInstance = nz(m.getString(MementoConstants.Keys.NodeKeyInstance));
 				t.description = nz(m.getString(MementoConstants.Keys.NodeDescription));
-				t.pinned = bool(m.getBoolean(MementoConstants.Keys.NodePinned));
-				t.closedPinned = bool(m.getBoolean(MementoConstants.Keys.NodeClosedPinned));
+				t.pinned = RestoreValidator.parseBoolean(m.getString(MementoConstants.Keys.NodePinned));
+				t.closedPinned = RestoreValidator.parseBoolean(m.getString(MementoConstants.Keys.NodeClosedPinned));
 				t.lastAccess = parseLong(m.getString(MementoConstants.Keys.NodeLastAccess));
 				Integer idx = m.getInteger(MementoConstants.Keys.NodeSortIndex);
 				t.sortIndex = idx == null ? -1 : idx.intValue();
 				// optional, absent in older files: no restore data
 				String factoryId = nz(m.getString(MementoConstants.Keys.NodeFactoryId));
 				IMemento factoryState = m.getChild(MementoConstants.Types.FactoryState);
-				if (!factoryId.isEmpty() && factoryState != null) {
+				if (RestoreValidator.isWellFormedId(factoryId) && RestoreValidator.isStateBounded(factoryState)) {
 					t.factoryId = factoryId;
 					t.factoryState = factoryState;
 				}

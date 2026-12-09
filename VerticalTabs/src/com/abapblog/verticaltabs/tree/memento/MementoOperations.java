@@ -34,7 +34,14 @@ public abstract class MementoOperations {
 			Activator.log("Vertical Tabs: no plug-in state location (workspace without -data?)", e);
 		}
 		File fallback = new File(new File(System.getProperty("user.home", "."), ".verticaltabs"), "state");
-		fallback.mkdirs();
+		try {
+			StateFileStore.createPrivateDirectories(fallback);
+			StateFileStore.restrictToOwner(fallback.toPath());
+			StateFileStore.restrictToOwner(fallback.getParentFile().toPath());
+		} catch (Exception e) {
+			Activator.log("Vertical Tabs: cannot create private state directory " + fallback, e);
+			fallback.mkdirs();
+		}
 		return fallback;
 	}
 

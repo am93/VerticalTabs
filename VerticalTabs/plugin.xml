@@ -690,12 +690,6 @@
       </editor>
    </extension>
    <extension
-         point="org.eclipse.ui.startup">
-      <startup
-            class="com.abapblog.verticaltabs.release.notes.Startup">
-      </startup>
-   </extension>
-   <extension
          point="org.eclipse.ui.preferencePages">
       <page
             class="com.abapblog.verticaltabs.preferences.pages.MainPage"

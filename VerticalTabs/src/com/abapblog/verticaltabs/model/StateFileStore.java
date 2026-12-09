@@ -2,15 +2,23 @@ package com.abapblog.verticaltabs.model;
 
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.Reader;
 import java.io.StringWriter;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.FileAttribute;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.Set;
 
 import org.eclipse.ui.IMemento;
 import org.eclipse.ui.WorkbenchException;
@@ -109,6 +117,7 @@ public final class StateFileStore {
 			if (current != null && hasContent(current)) {
 				try {
 					Files.copy(file.toPath(), getBackupFile().toPath(), StandardCopyOption.REPLACE_EXISTING);
+					restrictToOwner(getBackupFile().toPath());
 				} catch (IOException e) {
 					log.log("Vertical Tabs: cannot write backup " + getBackupFile(), e);
 				}
@@ -117,23 +126,65 @@ public final class StateFileStore {
 		writeAtomically(memento, file);
 	}
 
-	/** Writes to a temp file next to the target and renames it over the target. */
+	/**
+	 * Writes to a uniquely named temp file next to the target (created with
+	 * CREATE_NEW, owner-only permissions where POSIX is supported; never follows
+	 * a pre-planted symlink) and renames it over the target.
+	 */
 	public static void writeAtomically(XMLMemento memento, File target) throws IOException {
-		File tmp = new File(target.getParentFile(), target.getName() + ".tmp");
+		File parent = target.getAbsoluteFile().getParentFile();
 		// XMLMemento.save(Writer) CLOSES the writer it is given, so a flush/fsync after it fails with
 		// "Stream closed": serialize to memory first and write the bytes ourselves
 		StringWriter xml = new StringWriter();
 		memento.save(xml);
-		try (FileOutputStream out = new FileOutputStream(tmp)) {
-			out.write(xml.toString().getBytes(StandardCharsets.UTF_8));
-			out.flush();
-			out.getFD().sync(); // data is on disk before the rename makes it the state file
-		}
+		byte[] bytes = xml.toString().getBytes(StandardCharsets.UTF_8);
+		Path tmp = createPrivateTempFile(parent.toPath(), target.getName());
+		boolean moved = false;
 		try {
-			Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING,
-					StandardCopyOption.ATOMIC_MOVE);
-		} catch (AtomicMoveNotSupportedException e) {
-			Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+			try (FileChannel ch = FileChannel.open(tmp, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING,
+					LinkOption.NOFOLLOW_LINKS)) {
+				ByteBuffer buf = ByteBuffer.wrap(bytes);
+				while (buf.hasRemaining())
+					ch.write(buf);
+				ch.force(true); // data is on disk before the rename makes it the state file
+			}
+			try {
+				Files.move(tmp, target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+			} catch (AtomicMoveNotSupportedException e) {
+				Files.move(tmp, target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+			}
+			moved = true;
+		} finally {
+			if (!moved)
+				Files.deleteIfExists(tmp);
+		}
+	}
+
+	/** Files.createTempFile: unique random name, CREATE_NEW, mode 0600 on POSIX file systems. */
+	static Path createPrivateTempFile(Path dir, String baseName) throws IOException {
+		return Files.createTempFile(dir, baseName + ".", ".tmp");
+	}
+
+	private static final Set<PosixFilePermission> OWNER_DIR = PosixFilePermissions.fromString("rwx------");
+	private static final Set<PosixFilePermission> OWNER_FILE = PosixFilePermissions.fromString("rw-------");
+
+	/** Creates the directory (and missing parents); new ones are owner-only where POSIX is supported. */
+	public static void createPrivateDirectories(File dir) throws IOException {
+		Path p = dir.toPath();
+		try {
+			FileAttribute<Set<PosixFilePermission>> attr = PosixFilePermissions.asFileAttribute(OWNER_DIR);
+			Files.createDirectories(p, attr);
+		} catch (UnsupportedOperationException e) {
+			Files.createDirectories(p);
+		}
+	}
+
+	/** Best effort: chmod 700 (directory) / 600 (file) where POSIX permissions are supported, otherwise a no-op. */
+	public static void restrictToOwner(Path p) {
+		try {
+			Files.setPosixFilePermissions(p, Files.isDirectory(p) ? OWNER_DIR : OWNER_FILE);
+		} catch (UnsupportedOperationException | IOException | SecurityException e) {
+			// not POSIX or not ours: best effort only
 		}
 	}
 }

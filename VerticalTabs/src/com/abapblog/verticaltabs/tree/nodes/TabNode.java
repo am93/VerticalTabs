@@ -44,6 +44,7 @@ import org.eclipse.ui.internal.WorkbenchPartReference;
 import com.abapblog.verticaltabs.Activator;
 import com.abapblog.verticaltabs.model.ClosedTabPolicy;
 import com.abapblog.verticaltabs.model.PersistedTab;
+import com.abapblog.verticaltabs.model.RestoreValidator;
 import com.abapblog.verticaltabs.model.ReopenSupport;
 import com.abapblog.verticaltabs.model.ScopeResolver;
 import com.abapblog.verticaltabs.model.TabEntry;
@@ -820,6 +821,9 @@ public class TabNode extends TreeNode implements IPropertyListener, Comparable<T
 		String p = super.getPath();
 		if (p == null || p.isEmpty() || !getProjectName().isEmpty())
 			return null;
+		// persisted value: never touch UNC, relative, scheme or ".." paths (no file system access at all)
+		if (!RestoreValidator.isSafeAbsoluteLocalPath(p))
+			return null;
 		return new File(p);
 	}
 
@@ -848,14 +852,15 @@ public class TabNode extends TreeNode implements IPropertyListener, Comparable<T
 			log("Cannot reopen tab '" + getTitle() + "': no active page", null);
 			return;
 		}
+		boolean editorOk = isRestorableEditorId();
 		try {
 			IFile file = findWorkspaceFile();
-			if (file != null && file.exists()) {
+			if (editorOk && file != null && file.exists()) {
 				IDE.openEditor(page, file, editorId);
 				return;
 			}
 			File f = resolveLocalFile();
-			if (f != null && f.isFile()) {
+			if (editorOk && f != null && f.isFile()) {
 				IDE.openEditor(page, f.toURI(), editorId, true);
 				return;
 			}
@@ -871,7 +876,7 @@ public class TabNode extends TreeNode implements IPropertyListener, Comparable<T
 				log("Reopening tab '" + getTitle() + "' from closed state failed", e);
 			}
 		}
-		if (hasRestoreData()) {
+		if (editorOk && hasRestoreData()) {
 			try {
 				if (openFromFactory(page))
 					return;
@@ -883,8 +888,27 @@ public class TabNode extends TreeNode implements IPropertyListener, Comparable<T
 		showReopenFailed();
 	}
 
+	/**
+	 * The editor id of a tab restored from persisted state must be a registered
+	 * editor that is not an external/system editor.
+	 */
+	private boolean isRestorableEditorId() {
+		if (!RestoreValidator.isAcceptableEditorId(editorId))
+			return false;
+		try {
+			org.eclipse.ui.IEditorDescriptor d = PlatformUI.getWorkbench().getEditorRegistry().findEditor(editorId);
+			return d != null && !d.isOpenExternal() && !d.isOpenInPlace();
+		} catch (Exception e) {
+			return false;
+		}
+	}
+
 	/** Recreates the editor input from the persisted element factory data and opens it. */
 	private boolean openFromFactory(IWorkbenchPage page) throws PartInitException {
+		if (!RestoreValidator.isWellFormedId(factoryId) || !RestoreValidator.isStateBounded(factoryState)) {
+			log("Cannot reopen tab '" + getTitle() + "': persisted factory data rejected", null);
+			return false;
+		}
 		IElementFactory factory = PlatformUI.getWorkbench().getElementFactory(factoryId);
 		if (factory == null) {
 			log("Cannot reopen tab '" + getTitle() + "': element factory '" + factoryId + "' not found", null);

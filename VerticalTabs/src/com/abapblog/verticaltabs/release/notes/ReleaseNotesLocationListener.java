@@ -1,5 +1,6 @@
 package com.abapblog.verticaltabs.release.notes;
 
+import java.io.File;
 import java.net.URL;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -10,9 +11,15 @@ import org.eclipse.core.runtime.Platform;
 import org.eclipse.swt.browser.Browser;
 import org.eclipse.swt.browser.LocationAdapter;
 import org.eclipse.swt.browser.LocationEvent;
-import org.eclipse.ui.PlatformUI;
-import org.eclipse.ui.browser.IWebBrowser;
+import org.osgi.framework.Bundle;
 
+import com.abapblog.verticaltabs.model.LocalContentPolicy;
+
+/**
+ * Keeps the Release Notes browser on local, bundled content: navigation to
+ * anything else (http, https, ftp, javascript, files outside the bundle, ...)
+ * is cancelled. Nothing is ever handed to an external browser.
+ */
 public class ReleaseNotesLocationListener extends LocationAdapter {
 	private Browser browser;
 
@@ -22,31 +29,43 @@ public class ReleaseNotesLocationListener extends LocationAdapter {
 
 	@Override
 	public void changing(LocationEvent event) {
+		String location = event.location;
 		try {
-			if (event.location.startsWith("http:") || event.location.startsWith("https:")) {
-				IWebBrowser webbrowser = PlatformUI.getWorkbench().getBrowserSupport().getExternalBrowser();
-				URL url = new URL(event.location);
-				webbrowser.openURL(url);
+			if (location == null || "about:blank".equals(location)) {
+				return;
+			}
+			Bundle bundle = Platform.getBundle(EditorInputPersistant.RELEASE_NOTES_PLUGIN);
+			if (bundle == null) {
 				event.doit = false;
-			} else if (event.location.startsWith("file:")) {
-				URL url = new URL(event.location);
+				return;
+			}
+			File root = null;
+			try {
+				root = FileLocator.getBundleFile(bundle);
+			} catch (Exception e) {
+				// leave null
+			}
+			if (location.startsWith("file:")) {
+				URL url = new URL(location);
 				Pattern pattern = Pattern.compile(".*/RELEASENOTESHTML.*(/html/.*.html).*");
 				Matcher matcher = pattern.matcher(url.getPath());
 				if (matcher.find()) {
-					String path = matcher.group(1);
-					url = FileLocator.find(Platform.getBundle(Startup.RELEASE_NOTES_PLUGIN), new Path(path), null);
-					try {
-						url = FileLocator.toFileURL(url);
-						event.doit = false;
-						browser.setUrl(url.toString());
-					} catch (Exception e) {
-						// TODO: handle exception
-					}
-
 					event.doit = false;
+					URL local = FileLocator.find(bundle, new Path(matcher.group(1)), null);
+					if (local != null) {
+						local = FileLocator.toFileURL(local);
+						if (LocalContentPolicy.isAllowed(local.toString(), root, bundle.getBundleId())) {
+							browser.setUrl(local.toString());
+						}
+					}
+					return;
 				}
 			}
+			if (!LocalContentPolicy.isAllowed(location, root, bundle.getBundleId())) {
+				event.doit = false;
+			}
 		} catch (Exception exception) {
+			event.doit = false;
 		}
 	}
 }
